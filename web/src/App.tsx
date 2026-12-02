@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   Activity,
@@ -107,12 +107,6 @@ function App() {
       setLoading(false);
     }
   }, [apiKey, request]);
-
-  useEffect(() => {
-    if (connected) void refresh();
-    // Refresh is intentionally user-driven; avoid a polling loop in the first release.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const stats = useMemo(() => {
     const online = monitors.filter((monitor) => latest[monitor.id]?.success).length;
