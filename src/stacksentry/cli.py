@@ -273,8 +273,14 @@ def serve(
     host: str = typer.Option("127.0.0.1", help="Interface to bind the API server to."),
     port: int = typer.Option(8000, min=1, max=65535, help="TCP port for the API server."),
 ) -> None:
-    """Start the authenticated REST API."""
+    """Validate configuration and start the authenticated REST API."""
     import uvicorn
+
+    errors = validate_configuration()
+    if errors:
+        for error in errors:
+            console.print(f"[red]ERROR[/red] {error}")
+        raise typer.Exit(code=1)
 
     console.print(
         f"[green]StackSentry API listening on http://{host}:{port}[/green]"
