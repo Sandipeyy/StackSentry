@@ -116,3 +116,40 @@ def test_heartbeat_monitor_accepts_ping_and_returns_healthy_check(tmp_path):
     checked = client.post(f"/api/v1/monitors/{monitor_id}/check", headers=headers)
     assert checked.status_code == 200
     assert checked.json()["success"] is True
+
+def test_public_status_page_is_read_only_and_limits_monitor_data(tmp_path):
+    store = Storage(tmp_path / "status.db")
+    client = TestClient(create_app(store, api_key="private-key"))
+    headers = {"X-API-Key": "private-key"}
+    selected = client.post("/api/v1/monitors", headers=headers, json={
+        "name": "public-home", "url": "https://example.com"
+    }).json()
+    client.post("/api/v1/monitors", headers=headers, json={
+        "name": "internal-api", "url": "https://internal.example"
+    })
+    created = client.post("/api/v1/status-pages", headers=headers, json={
+        "title": "Service status", "slug": "service-status",
+        "description": "Current service health.", "monitor_ids": [selected["id"]],
+    })
+    assert created.status_code == 201
+    assert client.get("/api/v1/status-pages").status_code == 401
+    public = client.get("/status/service-status")
+    assert public.status_code == 200
+    data = public.json()
+    assert data["title"] == "Service status"
+    assert [row["name"] for row in data["monitors"]] == ["public-home"]
+    assert "url" not in data["monitors"][0]
+    assert client.delete(f"/api/v1/status-pages/{created.json()['id']}", headers=headers).status_code == 204
+    assert client.get("/status/service-status").status_code == 404
+
+
+def test_status_page_validates_slug_and_monitor_ids(tmp_path):
+    client, _ = client_for(tmp_path)
+    headers = {"X-API-Key": "test-api-key-that-is-long-enough"}
+    assert client.post("/api/v1/status-pages", headers=headers, json={
+        "title": "Status", "slug": "not valid", "monitor_ids": [1]
+    }).status_code == 422
+    assert client.post("/api/v1/status-pages", headers=headers, json={
+        "title": "Status", "slug": "status-page", "monitor_ids": [999]
+    }).status_code == 422
+

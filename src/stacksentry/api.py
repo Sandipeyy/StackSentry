@@ -38,6 +38,16 @@ class MonitorCreate(BaseModel):
     retry_delay_seconds: float = Field(default=1.0, ge=0, le=30)
 
 
+
+class StatusPageCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=100)
+    slug: str = Field(min_length=3, max_length=60, pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str = Field(default="", max_length=500)
+    monitor_ids: list[int] = Field(min_length=1, max_length=100)
+
+
 class MonitorView(BaseModel):
     id: int
     name: str
@@ -238,6 +248,62 @@ def create_app(
         if not store.record_heartbeat(monitor_id, received_at):
             raise HTTPException(status_code=404, detail="Heartbeat monitor not found")
         return {"monitor_id": monitor_id, "received_at": received_at}
+
+
+    @application.get("/status/{slug}")
+    def public_status_page(slug: str) -> dict:
+        data = store.get_status_page(slug)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Status page not found")
+        monitors = []
+        for monitor in data["monitors"]:
+            state = (
+                "paused" if not monitor["enabled"]
+                else "pending" if monitor["success"] is None
+                else "operational" if monitor["success"] else "degraded"
+            )
+            monitors.append({
+                "id": monitor["id"], "name": monitor["name"],
+                "type": monitor["monitor_type"], "status": state,
+                "last_checked_at": monitor["checked_at"],
+                "response_time_ms": monitor["response_time_ms"],
+                "incident": (
+                    {"opened_at": monitor["opened_at"], "reason": monitor["reason"]}
+                    if monitor["opened_at"] else None
+                ),
+            })
+        overall = (
+            "degraded" if any(m["status"] == "degraded" for m in monitors)
+            else "operational" if monitors and all(m["status"] == "operational" for m in monitors)
+            else "unknown"
+        )
+        return {"title": data["page"]["title"], "description": data["page"]["description"],
+                "slug": data["page"]["slug"], "overall_status": overall, "monitors": monitors}
+
+    @application.get("/api/v1/status-pages", dependencies=auth)
+    def list_status_pages() -> list[dict]:
+        return store.list_status_pages()
+
+    @application.post("/api/v1/status-pages", status_code=status.HTTP_201_CREATED, dependencies=auth)
+    def create_status_page(payload: StatusPageCreate) -> dict:
+        if len(set(payload.monitor_ids)) != len(payload.monitor_ids):
+            raise HTTPException(status_code=422, detail="Monitor IDs must be unique")
+        for monitor_id in payload.monitor_ids:
+            if store.get_monitor(monitor_id) is None:
+                raise HTTPException(status_code=422, detail=f"Monitor {monitor_id} does not exist")
+        try:
+            return store.create_status_page(
+                title=payload.title, slug=payload.slug, description=payload.description,
+                monitor_ids=payload.monitor_ids,
+                created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="A status page with this slug already exists") from exc
+
+    @application.delete("/api/v1/status-pages/{page_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=auth)
+    def delete_status_page(page_id: int) -> None:
+        if not store.delete_status_page(page_id):
+            raise HTTPException(status_code=404, detail="Status page not found")
 
     @application.get("/api/v1/notifications/deliveries", dependencies=auth)
     def notification_deliveries(

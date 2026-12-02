@@ -4,7 +4,7 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints, DNS records, TCP services, TLS certificates and scheduled-job heartbeats. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.7.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
+> Current release: `0.8.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
@@ -92,6 +92,10 @@ Interactive API documentation is available at `/docs` while the server is runnin
 | GET | `/api/v1/monitors/{id}/history` | Read recent check results |
 | GET | `/api/v1/incidents/open` | List open incidents |
 | GET | `/api/v1/notifications/deliveries` | List recent notification deliveries |
+| GET | `/api/v1/status-pages` | List configured status pages |
+| POST | `/api/v1/status-pages` | Create a public status page |
+| DELETE | `/api/v1/status-pages/{id}` | Delete a status page |
+| GET | `/status/{slug}` | Public status page data, no API key |
 
 Example request:
 
@@ -143,6 +147,21 @@ npm run dev
 Open `http://localhost:5173`. The dashboard asks for the API key when connecting. The key is kept in the current page's memory and is cleared when you disconnect or reload; it is not written to local storage. Vite forwards API requests to the local server on port 8000.
 
 For deployment, build the frontend with `npm run build` inside `web/` and serve `web/dist` behind the same trusted HTTPS reverse proxy as the API. Route `/api/` to the StackSentry API and the remaining paths to the dashboard. The shared API key is an operator credential, not a multi-user login system. Keep the dashboard private and do not expose it to untrusted users.
+
+## Public status pages
+
+Create read-only public status pages from selected monitors. Public responses contain only monitor names, types, health states, latest check times, response times and active incident summaries. They never include monitor URLs, target configuration, API credentials or notification settings.
+
+Create a page through the authenticated API:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/status-pages \
+  -H "X-API-Key: $STACKSENTRY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Production status","slug":"production","description":"Live service health.","monitor_ids":[1,2]}'
+```
+
+Open the public JSON status resource at `/status/production`. Manage pages with `GET /api/v1/status-pages` and `DELETE /api/v1/status-pages/{id}`. Slugs are lowercase URL-safe identifiers and unique. Deleting a page does not delete its monitors or history. Keep management routes and the operator dashboard private behind HTTPS.
 
 ## Incident notifications
 
@@ -250,7 +269,7 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 - [x] Web dashboard
 - [x] Discord, email and webhook incident notifications
 - [x] DNS, TCP, TLS expiry and heartbeat monitors
-- [ ] Public status pages
+- [x] Public status pages
 - [ ] Docker deployment and PostgreSQL support
 - [ ] Per-user authentication, scoped API keys, rate limiting and hardened multi-tenant operation
 

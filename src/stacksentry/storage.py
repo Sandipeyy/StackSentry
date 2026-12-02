@@ -68,6 +68,19 @@ class Storage:
                 );
                 CREATE INDEX IF NOT EXISTS idx_incidents_open
                     ON incidents(monitor_id, resolved_at);
+                CREATE TABLE IF NOT EXISTS status_pages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    slug TEXT NOT NULL UNIQUE,
+                    description TEXT NOT NULL DEFAULT '',
+                    is_public INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS status_page_monitors (
+                    status_page_id INTEGER NOT NULL REFERENCES status_pages(id) ON DELETE CASCADE,
+                    monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+                    PRIMARY KEY (status_page_id, monitor_id)
+                );
                 CREATE TABLE IF NOT EXISTS notification_deliveries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     channel TEXT NOT NULL,
@@ -316,6 +329,60 @@ class Storage:
                     (incident["id"],),
                 )
         return events
+
+
+    def create_status_page(self, *, title: str, slug: str, description: str, monitor_ids: list[int], created_at: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "INSERT INTO status_pages (title, slug, description, is_public, created_at) VALUES (?, ?, ?, 1, ?)",
+                (title, slug, description, created_at),
+            )
+            page_id = cursor.lastrowid
+            connection.executemany(
+                "INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)",
+                [(page_id, monitor_id) for monitor_id in monitor_ids],
+            )
+            row = connection.execute("SELECT * FROM status_pages WHERE id = ?", (page_id,)).fetchone()
+        return dict(row)
+
+    def list_status_pages(self) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT p.*, COUNT(pm.monitor_id) AS monitor_count FROM status_pages p "
+                "LEFT JOIN status_page_monitors pm ON pm.status_page_id = p.id "
+                "GROUP BY p.id ORDER BY p.id DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_status_page(self, slug: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            page = connection.execute(
+                "SELECT * FROM status_pages WHERE slug = ? AND is_public = 1", (slug,)
+            ).fetchone()
+            if page is None:
+                return None
+            rows = connection.execute(
+                """SELECT m.id, m.name, m.monitor_type, m.enabled,
+                          r.checked_at, r.success, r.response_time_ms,
+                          i.opened_at, i.reason
+                   FROM status_page_monitors pm
+                   JOIN monitors m ON m.id = pm.monitor_id
+                   LEFT JOIN check_results r ON r.id = (
+                       SELECT MAX(r2.id) FROM check_results r2 WHERE r2.monitor_id = m.id
+                   )
+                   LEFT JOIN incidents i ON i.id = (
+                       SELECT MAX(i2.id) FROM incidents i2
+                       WHERE i2.monitor_id = m.id AND i2.resolved_at IS NULL
+                   )
+                   WHERE pm.status_page_id = ? ORDER BY m.id""",
+                (page["id"],),
+            ).fetchall()
+        return {"page": dict(page), "monitors": [dict(row) for row in rows]}
+
+    def delete_status_page(self, page_id: int) -> bool:
+        with self._connect() as connection:
+            cursor = connection.execute("DELETE FROM status_pages WHERE id = ?", (page_id,))
+        return cursor.rowcount > 0
 
     def record_notification_delivery(
         self,
