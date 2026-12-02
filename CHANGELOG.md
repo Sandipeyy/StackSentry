@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Added DNS resolution monitors with optional expected-IP checks.
+- Added TCP port reachability and verified TLS certificate checks.
+- Added push heartbeat monitors with configurable expiry windows.
+- Extended monitor configuration across SQLite, CLI, REST API and dashboard.
+- Added a backward-compatible SQLite migration for monitor types and heartbeat state.
+
+
 ## 0.6.0
 
 - Added incident-opened and incident-resolved notifications for HTTPS webhooks, Discord and SMTP email.

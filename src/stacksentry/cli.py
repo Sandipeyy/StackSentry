@@ -77,14 +77,35 @@ def add(
     retry_delay: float = typer.Option(
         1.0, min=0.0, max=30.0, help="Delay between retries in seconds."
     ),
+    monitor_type: str = typer.Option("http", "--type", help="Monitor type: http, dns, tcp, tls or heartbeat."),
+    target_port: int | None = typer.Option(None, "--port", min=1, max=65535, help="TCP/TLS target port."),
+    expected_ip: str | None = typer.Option(None, "--expected-ip", help="Expected public IP for DNS checks."),
+    heartbeat_timeout: int | None = typer.Option(None, "--heartbeat-timeout", min=10, help="Maximum heartbeat age in seconds."),
 ) -> None:
-    """Add a website or API monitor."""
+    """Add an HTTP, DNS, TCP, TLS or heartbeat monitor."""
     if not name.strip() or len(name) > 100:
         raise typer.BadParameter("Name must contain 1–100 characters")
-    try:
-        safe_url = validate_target_url(url)
-    except UnsafeTargetError as exc:
-        raise typer.BadParameter(str(exc)) from exc
+    if monitor_type not in {"http", "dns", "tcp", "tls", "heartbeat"}:
+        raise typer.BadParameter("Type must be http, dns, tcp, tls or heartbeat")
+    target_config: dict = {}
+    if monitor_type == "http":
+        try:
+            safe_url = validate_target_url(url)
+        except UnsafeTargetError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+    elif monitor_type == "heartbeat":
+        safe_url = f"heartbeat://{name.strip()}"
+        target_config["heartbeat_timeout_seconds"] = heartbeat_timeout or interval * 2
+    else:
+        safe_url = url.strip().rstrip(".").lower()
+        if not safe_url or "://" in safe_url or "/" in safe_url:
+            raise typer.BadParameter("Provide a hostname or public IP address")
+        if monitor_type in {"tcp", "tls"}:
+            if target_port is None:
+                raise typer.BadParameter("--port is required for TCP and TLS monitors")
+            target_config["port"] = target_port
+        if monitor_type == "dns" and expected_ip:
+            target_config["expected_ip"] = expected_ip
     monitor = _storage().add_monitor(
         name=name.strip(),
         url=safe_url,
@@ -97,6 +118,8 @@ def add(
         recovery_threshold=recovery_threshold,
         retries=retries,
         retry_delay_seconds=retry_delay,
+        monitor_type=monitor_type,
+        target_config=target_config,
     )
     console.print(f"[green]Added monitor #{monitor.id}[/green] {monitor.name} → {monitor.url}")
 

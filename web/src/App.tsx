@@ -23,6 +23,8 @@ type Monitor = {
   id: number;
   name: string;
   url: string;
+  monitor_type: string;
+  target_config: Record<string, unknown>;
   interval_seconds: number;
   enabled: boolean;
   failure_threshold: number;
@@ -147,7 +149,11 @@ function App() {
         method: "POST",
         body: JSON.stringify({
           name: form.get("name"),
-          url: form.get("url"),
+          url: form.get("url") || null,
+          monitor_type: form.get("monitor_type"),
+          target_port: form.get("target_port") ? Number(form.get("target_port")) : null,
+          expected_ip: form.get("expected_ip") || null,
+          heartbeat_timeout_seconds: form.get("heartbeat_timeout_seconds") ? Number(form.get("heartbeat_timeout_seconds")) : null,
           interval_seconds: Number(form.get("interval")),
           timeout_seconds: 10,
           expected_status_codes: [200],
@@ -194,7 +200,7 @@ function App() {
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
           <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
-          <div className="version">StackSentry v0.5.0</div>
+          <div className="version">StackSentry v0.7.0</div>
         </div>
       </aside>
 
@@ -226,7 +232,7 @@ function App() {
                 const result = latest[monitor.id];
                 const state = !result ? "unknown" : result.success ? "up" : "down";
                 return <tr key={monitor.id}>
-                  <td><div className="monitor-name">{monitor.name}</div><a className="monitor-url" href={monitor.url} target="_blank" rel="noreferrer">{monitor.url}<ExternalLink size={11} /></a></td>
+                  <td><div className="monitor-name">{monitor.name} <small>{monitor.monitor_type.toUpperCase()}</small></div><a className="monitor-url" href={monitor.monitor_type === "http" ? monitor.url : undefined} target="_blank" rel="noreferrer">{monitor.url}<ExternalLink size={11} /></a></td>
                   <td><span className={`status ${state}`}><i />{state === "unknown" ? "No checks" : state === "up" ? "Operational" : "Failing"}</span></td>
                   <td className="mono">{result ? `${Math.round(result.response_time_ms)} ms` : "—"}</td>
                   <td className="muted">{result ? relativeTime(result.checked_at) : "Never"}</td>
@@ -242,10 +248,10 @@ function App() {
           <div className="panel-heading"><div><h2>Active incidents</h2><p>Issues that have crossed their failure threshold</p></div><span className={`count-pill ${incidents.length ? "critical" : ""}`}>{incidents.length} open</span></div>
           {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => <div className="incident" key={incident.id}><div className="incident-symbol"><AlertCircle size={17} /></div><div className="incident-copy"><strong>{incident.name}</strong><p>{incident.reason}</p><small>Opened {relativeTime(incident.opened_at)} · {incident.failure_count} failures</small></div><span className="status down"><i />Open</span></div>)}</div>}
         </section>
-        <footer className="main-footer"><span>StackSentry <b>v0.5.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
+        <footer className="main-footer"><span>StackSentry <b>v0.7.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
       </main>
 
-      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track a public HTTP or HTTPS endpoint.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Endpoint URL<input name="url" type="url" required placeholder="https://example.com/health" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
+      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track an HTTP endpoint, DNS record, TCP port, TLS certificate or scheduled-job heartbeat.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Endpoint URL<input name="url" type="url" required placeholder="https://example.com/health" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
     </div>
   );
 }

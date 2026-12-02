@@ -39,7 +39,10 @@ class Storage:
                     failure_threshold INTEGER NOT NULL DEFAULT 1,
                     recovery_threshold INTEGER NOT NULL DEFAULT 1,
                     retries INTEGER NOT NULL DEFAULT 0,
-                    retry_delay_seconds REAL NOT NULL DEFAULT 1.0
+                    retry_delay_seconds REAL NOT NULL DEFAULT 1.0,
+                    monitor_type TEXT NOT NULL DEFAULT 'http',
+                    target_config TEXT NOT NULL DEFAULT '{}',
+                    last_heartbeat_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS check_results (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,6 +91,9 @@ class Storage:
                     "recovery_threshold": "INTEGER NOT NULL DEFAULT 1",
                     "retries": "INTEGER NOT NULL DEFAULT 0",
                     "retry_delay_seconds": "REAL NOT NULL DEFAULT 1.0",
+                    "monitor_type": "TEXT NOT NULL DEFAULT 'http'",
+                    "target_config": "TEXT NOT NULL DEFAULT '{}'",
+                    "last_heartbeat_at": "TEXT",
                 },
             )
             self._ensure_columns(
@@ -132,6 +138,9 @@ class Storage:
             recovery_threshold=row["recovery_threshold"],
             retries=row["retries"],
             retry_delay_seconds=row["retry_delay_seconds"],
+            monitor_type=row["monitor_type"],
+            target_config=json.loads(row["target_config"]),
+            last_heartbeat_at=row["last_heartbeat_at"],
         )
 
     @staticmethod
@@ -161,18 +170,21 @@ class Storage:
         recovery_threshold: int = 1,
         retries: int = 0,
         retry_delay_seconds: float = 1.0,
+        monitor_type: str = "http",
+        target_config: dict[str, Any] | None = None,
     ) -> Monitor:
         with self._connect() as connection:
             cursor = connection.execute(
                 """INSERT INTO monitors
                 (name, url, interval_seconds, timeout_seconds, expected_status_codes,
                  keyword, created_at, failure_threshold, recovery_threshold, retries,
-                 retry_delay_seconds)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 retry_delay_seconds, monitor_type, target_config)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     name, url, interval_seconds, timeout_seconds,
                     json.dumps(expected_status_codes), keyword, created_at,
                     failure_threshold, recovery_threshold, retries, retry_delay_seconds,
+                    monitor_type, json.dumps(target_config or {}),
                 ),
             )
             row = connection.execute(
@@ -195,6 +207,15 @@ class Storage:
         with self._connect() as connection:
             rows = connection.execute(query).fetchall()
         return [self._monitor(row) for row in rows]
+
+    def record_heartbeat(self, monitor_id: int, received_at: str) -> bool:
+        """Record a heartbeat received from an external scheduled job."""
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE monitors SET last_heartbeat_at = ? WHERE id = ? AND monitor_type = 'heartbeat'",
+                (received_at, monitor_id),
+            )
+        return cursor.rowcount > 0
 
     def set_monitor_enabled(self, monitor_id: int, enabled: bool) -> bool:
         """Enable or pause a monitor without deleting its history."""

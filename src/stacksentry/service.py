@@ -16,7 +16,7 @@ from stacksentry.storage import Storage
 logger = logging.getLogger(__name__)
 CheckFunction = Callable[[Monitor], Awaitable[CheckResult]]
 RETRYABLE_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
-RETRYABLE_FAILURE_TYPES = {"timeout", "connection", "dns", "http_client"}
+RETRYABLE_FAILURE_TYPES = {"timeout", "connection", "dns", "http_client", "tls"}
 
 
 class MonitoringService:

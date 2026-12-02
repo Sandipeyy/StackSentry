@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import os
 import sqlite3
 from datetime import UTC, datetime
@@ -22,7 +23,11 @@ class MonitorCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
-    url: str = Field(min_length=1, max_length=2048)
+    url: str | None = Field(default=None, max_length=2048)
+    monitor_type: str = Field(default="http", pattern="^(http|dns|tcp|tls|heartbeat)$")
+    target_port: int | None = Field(default=None, ge=1, le=65535)
+    expected_ip: str | None = Field(default=None, max_length=45)
+    heartbeat_timeout_seconds: int | None = Field(default=None, ge=10, le=604800)
     interval_seconds: int = Field(default=60, ge=10, le=86400)
     timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     expected_status_codes: list[int] = Field(default_factory=lambda: [200], min_length=1)
@@ -46,6 +51,9 @@ class MonitorView(BaseModel):
     recovery_threshold: int
     retries: int
     retry_delay_seconds: float
+    monitor_type: str
+    target_config: dict
+    last_heartbeat_at: str | None
 
 
 def _monitor_view(monitor: Monitor) -> MonitorView:
@@ -62,6 +70,9 @@ def _monitor_view(monitor: Monitor) -> MonitorView:
         recovery_threshold=monitor.recovery_threshold,
         retries=monitor.retries,
         retry_delay_seconds=monitor.retry_delay_seconds,
+        monitor_type=monitor.monitor_type,
+        target_config=monitor.target_config,
+        last_heartbeat_at=monitor.last_heartbeat_at,
     )
 
 
@@ -126,10 +137,36 @@ def create_app(
                 status_code=422,
                 detail="Expected status codes must be between 100 and 599",
             )
-        try:
-            safe_url = validate_target_url(payload.url)
-        except UnsafeTargetError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        target_config: dict = {}
+        if payload.monitor_type == "http":
+            if not payload.url:
+                raise HTTPException(status_code=422, detail="An HTTP or HTTPS URL is required")
+            try:
+                safe_url = validate_target_url(payload.url)
+            except UnsafeTargetError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        elif payload.monitor_type == "heartbeat":
+            safe_url = f"heartbeat://{payload.name.strip()}"
+            target_config["heartbeat_timeout_seconds"] = (
+                payload.heartbeat_timeout_seconds or payload.interval_seconds * 2
+            )
+        else:
+            host = (payload.url or "").strip().rstrip(".").lower()
+            if not host or len(host) > 253 or "://" in host or "/" in host:
+                raise HTTPException(status_code=422, detail="Provide a hostname or public IP address")
+            safe_url = host
+            if payload.monitor_type in {"tcp", "tls"}:
+                if payload.target_port is None:
+                    raise HTTPException(status_code=422, detail="A target_port is required")
+                target_config["port"] = payload.target_port
+            if payload.monitor_type == "dns" and payload.expected_ip:
+                try:
+                    expected = ipaddress.ip_address(payload.expected_ip)
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail="expected_ip must be a valid IP address") from exc
+                if not expected.is_global:
+                    raise HTTPException(status_code=422, detail="expected_ip must be a public IP address")
+                target_config["expected_ip"] = str(expected)
         try:
             monitor = store.add_monitor(
                 name=payload.name,
@@ -143,6 +180,8 @@ def create_app(
                 recovery_threshold=payload.recovery_threshold,
                 retries=payload.retries,
                 retry_delay_seconds=payload.retry_delay_seconds,
+                monitor_type=payload.monitor_type,
+                target_config=target_config,
             )
         except sqlite3.IntegrityError as exc:
             raise HTTPException(
@@ -186,6 +225,13 @@ def create_app(
     @application.get("/api/v1/incidents/open", dependencies=auth)
     def open_incidents() -> list[dict]:
         return store.open_incidents()
+
+    @application.post("/api/v1/monitors/{monitor_id}/heartbeat", dependencies=auth)
+    def receive_heartbeat(monitor_id: int) -> dict:
+        received_at = datetime.now(UTC).isoformat(timespec="seconds")
+        if not store.record_heartbeat(monitor_id, received_at):
+            raise HTTPException(status_code=404, detail="Heartbeat monitor not found")
+        return {"monitor_id": monitor_id, "received_at": received_at}
 
     @application.get("/api/v1/notifications/deliveries", dependencies=auth)
     def notification_deliveries(

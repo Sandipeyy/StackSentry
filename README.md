@@ -2,13 +2,17 @@
 
 **Open-source website and API monitoring for developers.**
 
-StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
+StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints, DNS records, TCP services, TLS certificates and scheduled-job heartbeats. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.6.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
+> Current release: `0.7.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
 - HTTP and HTTPS GET checks
+- DNS resolution checks with optional expected-IP validation
+- TCP port reachability checks
+- TLS handshake, certificate-chain and expiry checks
+- Push heartbeat monitors for scheduled jobs, with a configurable grace period
 - Configurable intervals, timeouts, accepted status codes and response keywords
 - Per-monitor failure and recovery thresholds
 - Bounded retries for transient network failures and selected HTTP responses
@@ -84,6 +88,7 @@ Interactive API documentation is available at `/docs` while the server is runnin
 | GET | `/api/v1/monitors/{id}` | Read monitor configuration |
 | DELETE | `/api/v1/monitors/{id}` | Remove a monitor and its history |
 | POST | `/api/v1/monitors/{id}/check` | Run an immediate check |
+| POST | `/api/v1/monitors/{id}/heartbeat` | Record a heartbeat for a heartbeat monitor |
 | GET | `/api/v1/monitors/{id}/history` | Read recent check results |
 | GET | `/api/v1/incidents/open` | List open incidents |
 | GET | `/api/v1/notifications/deliveries` | List recent notification deliveries |
@@ -95,9 +100,26 @@ curl http://127.0.0.1:8000/api/v1/monitors \
   -H "X-API-Key: $STACKSENTRY_API_KEY"
 ```
 
-Monitor creation accepts JSON fields such as `name`, `url`, `interval_seconds`, `timeout_seconds`, `expected_status_codes`, `keyword`, `failure_threshold`, `recovery_threshold`, `retries` and `retry_delay_seconds`. Unknown fields are rejected.
+Monitor creation accepts `monitor_type` (`http`, `dns`, `tcp`, `tls` or `heartbeat`), plus `target_port` for TCP/TLS, `expected_ip` for DNS and `heartbeat_timeout_seconds` for heartbeat monitors. HTTP monitor creation also accepts fields such as `name`, `url`, `interval_seconds`, `timeout_seconds`, `expected_status_codes`, `keyword`, `failure_threshold`, `recovery_threshold`, `retries` and `retry_delay_seconds`. Unknown fields are rejected.
 
 The API key is supplied by the operator through the environment; StackSentry does not store or return it. Use HTTPS or a trusted reverse proxy when accessing the API over a network. Do not expose this preview directly to the public internet.
+
+## Advanced monitor types
+
+Create DNS, TCP and TLS monitors with the same API or dashboard workflow as HTTP monitors. DNS checks verify public address resolution and can optionally require a specific public IP. TCP checks attempt a connection to the configured public host and port. TLS checks perform a certificate-verified TLS handshake and report certificate expiry.
+
+Heartbeat monitors are push-based. Create one with `monitor_type` set to `heartbeat` and optionally set `heartbeat_timeout_seconds`. Your scheduled job must send an authenticated `POST /api/v1/monitors/{id}/heartbeat` request at its expected cadence. The request uses the same `X-API-Key` header as the rest of the API. StackSentry marks the monitor down when no heartbeat has arrived within the configured grace period. Keep the API private and do not expose the shared API key in client-side code.
+
+CLI examples:
+
+```bash
+stacksentry add public-dns example.com --type dns --expected-ip 203.0.113.10
+stacksentry add database-port db.example.net --type tcp --port 5432
+stacksentry add website-tls example.com --type tls --port 443
+stacksentry add nightly-backup ignored --type heartbeat --heartbeat-timeout 900
+```
+
+For a heartbeat monitor, the positional target is only a placeholder; the monitor name identifies the job.
 
 ## Web dashboard
 
@@ -227,7 +249,7 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 - [x] Authenticated REST API for monitor and incident operations
 - [x] Web dashboard
 - [x] Discord, email and webhook incident notifications
-- [ ] DNS, TCP, TLS expiry and heartbeat monitors
+- [x] DNS, TCP, TLS expiry and heartbeat monitors
 - [ ] Public status pages
 - [ ] Docker deployment and PostgreSQL support
 - [ ] Per-user authentication, scoped API keys, rate limiting and hardened multi-tenant operation

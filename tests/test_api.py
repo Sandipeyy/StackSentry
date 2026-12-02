@@ -89,3 +89,30 @@ def test_api_fails_closed_when_key_is_not_configured(tmp_path):
     app = create_app(Storage(tmp_path / "no-key.db"), api_key="")
     response = TestClient(app).get("/api/v1/monitors")
     assert response.status_code == 503
+
+
+
+def test_heartbeat_monitor_accepts_ping_and_returns_healthy_check(tmp_path):
+    store = Storage(tmp_path / "heartbeat.db")
+    client = TestClient(create_app(store, api_key="test-api-key"))
+    headers = {"X-API-Key": "test-api-key"}
+
+    created = client.post(
+        "/api/v1/monitors",
+        headers=headers,
+        json={
+            "name": "nightly-backup",
+            "monitor_type": "heartbeat",
+            "interval_seconds": 60,
+            "heartbeat_timeout_seconds": 120,
+        },
+    )
+    assert created.status_code == 201
+    monitor_id = created.json()["id"]
+
+    ping = client.post(f"/api/v1/monitors/{monitor_id}/heartbeat", headers=headers)
+    assert ping.status_code == 200
+
+    checked = client.post(f"/api/v1/monitors/{monitor_id}/check", headers=headers)
+    assert checked.status_code == 200
+    assert checked.json()["success"] is True

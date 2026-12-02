@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +20,9 @@ class Monitor:
     recovery_threshold: int = 1
     retries: int = 0
     retry_delay_seconds: float = 1.0
+    monitor_type: str = "http"
+    target_config: dict[str, Any] = field(default_factory=dict)
+    last_heartbeat_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
