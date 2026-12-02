@@ -14,6 +14,8 @@ from stacksentry.storage import Storage
 
 logger = logging.getLogger(__name__)
 CheckFunction = Callable[[Monitor], Awaitable[CheckResult]]
+RETRYABLE_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
+RETRYABLE_FAILURE_TYPES = {"timeout", "connection", "dns", "http_client"}
 
 
 class MonitoringService:
@@ -35,9 +37,28 @@ class MonitoringService:
         monitor = self.storage.get_monitor(monitor_id)
         if monitor is None:
             raise ValueError(f"Monitor {monitor_id} does not exist")
-        result = await self.check_function(monitor)
+
+        result = await self._check_with_retries(monitor)
         self.storage.record_result(result)
         return result
+
+    async def _check_with_retries(self, monitor: Monitor) -> CheckResult:
+        result: CheckResult | None = None
+        for attempt in range(monitor.retries + 1):
+            result = await self.check_function(monitor)
+            if result.success or not self._should_retry(result):
+                return result
+            if attempt < monitor.retries:
+                await asyncio.sleep(monitor.retry_delay_seconds)
+        assert result is not None
+        return result
+
+    @staticmethod
+    def _should_retry(result: CheckResult) -> bool:
+        return (
+            result.status_code in RETRYABLE_STATUS_CODES
+            or result.failure_type in RETRYABLE_FAILURE_TYPES
+        )
 
     async def _check_many(self, monitors: list[Monitor]) -> list[CheckResult]:
         semaphore = asyncio.Semaphore(self.max_concurrency)

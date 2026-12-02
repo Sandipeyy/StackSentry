@@ -35,7 +35,11 @@ class Storage:
                     expected_status_codes TEXT NOT NULL,
                     keyword TEXT,
                     enabled INTEGER NOT NULL DEFAULT 1,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    failure_threshold INTEGER NOT NULL DEFAULT 1,
+                    recovery_threshold INTEGER NOT NULL DEFAULT 1,
+                    retries INTEGER NOT NULL DEFAULT 0,
+                    retry_delay_seconds REAL NOT NULL DEFAULT 1.0
                 );
                 CREATE TABLE IF NOT EXISTS check_results (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,7 +49,8 @@ class Storage:
                     status_code INTEGER,
                     response_time_ms REAL NOT NULL,
                     error TEXT,
-                    final_url TEXT NOT NULL
+                    final_url TEXT NOT NULL,
+                    failure_type TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_results_monitor_checked
                     ON check_results(monitor_id, checked_at DESC);
@@ -54,12 +59,50 @@ class Storage:
                     monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
                     opened_at TEXT NOT NULL,
                     resolved_at TEXT,
-                    reason TEXT NOT NULL
+                    reason TEXT NOT NULL,
+                    failure_count INTEGER NOT NULL DEFAULT 0,
+                    recovery_count INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_incidents_open
                     ON incidents(monitor_id, resolved_at);
                 """
             )
+            self._ensure_columns(
+                connection,
+                "monitors",
+                {
+                    "failure_threshold": "INTEGER NOT NULL DEFAULT 1",
+                    "recovery_threshold": "INTEGER NOT NULL DEFAULT 1",
+                    "retries": "INTEGER NOT NULL DEFAULT 0",
+                    "retry_delay_seconds": "REAL NOT NULL DEFAULT 1.0",
+                },
+            )
+            self._ensure_columns(
+                connection,
+                "check_results",
+                {"failure_type": "TEXT"},
+            )
+            self._ensure_columns(
+                connection,
+                "incidents",
+                {
+                    "failure_count": "INTEGER NOT NULL DEFAULT 0",
+                    "recovery_count": "INTEGER NOT NULL DEFAULT 0",
+                },
+            )
+
+    @staticmethod
+    def _ensure_columns(
+        connection: sqlite3.Connection, table: str, columns: dict[str, str]
+    ) -> None:
+        existing = {
+            row["name"] for row in connection.execute(f"PRAGMA table_info({table})")
+        }
+        for name, definition in columns.items():
+            if name not in existing:
+                connection.execute(
+                    f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                )
 
     @staticmethod
     def _monitor(row: sqlite3.Row) -> Monitor:
@@ -72,6 +115,10 @@ class Storage:
             expected_status_codes=tuple(json.loads(row["expected_status_codes"])),
             keyword=row["keyword"],
             enabled=bool(row["enabled"]),
+            failure_threshold=row["failure_threshold"],
+            recovery_threshold=row["recovery_threshold"],
+            retries=row["retries"],
+            retry_delay_seconds=row["retry_delay_seconds"],
         )
 
     @staticmethod
@@ -84,6 +131,7 @@ class Storage:
             response_time_ms=row["response_time_ms"],
             error=row["error"],
             final_url=row["final_url"],
+            failure_type=row["failure_type"],
         )
 
     def add_monitor(
@@ -96,21 +144,22 @@ class Storage:
         expected_status_codes: tuple[int, ...],
         keyword: str | None,
         created_at: str,
+        failure_threshold: int = 1,
+        recovery_threshold: int = 1,
+        retries: int = 0,
+        retry_delay_seconds: float = 1.0,
     ) -> Monitor:
         with self._connect() as connection:
             cursor = connection.execute(
                 """INSERT INTO monitors
                 (name, url, interval_seconds, timeout_seconds, expected_status_codes,
-                 keyword, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                 keyword, created_at, failure_threshold, recovery_threshold, retries,
+                 retry_delay_seconds)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    name,
-                    url,
-                    interval_seconds,
-                    timeout_seconds,
-                    json.dumps(expected_status_codes),
-                    keyword,
-                    created_at,
+                    name, url, interval_seconds, timeout_seconds,
+                    json.dumps(expected_status_codes), keyword, created_at,
+                    failure_threshold, recovery_threshold, retries, retry_delay_seconds,
                 ),
             )
             row = connection.execute(
@@ -152,33 +201,78 @@ class Storage:
         with self._connect() as connection:
             connection.execute(
                 """INSERT INTO check_results
-                (monitor_id, checked_at, success, status_code, response_time_ms, error, final_url)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (monitor_id, checked_at, success, status_code, response_time_ms,
+                 error, final_url, failure_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    result.monitor_id,
-                    result.checked_at,
-                    int(result.success),
-                    result.status_code,
-                    result.response_time_ms,
-                    result.error,
-                    result.final_url,
+                    result.monitor_id, result.checked_at, int(result.success),
+                    result.status_code, result.response_time_ms, result.error,
+                    result.final_url, result.failure_type,
                 ),
             )
-            open_incident = connection.execute(
-                "SELECT id FROM incidents WHERE monitor_id = ? AND resolved_at IS NULL "
+            monitor = connection.execute(
+                "SELECT failure_threshold, recovery_threshold FROM monitors WHERE id = ?",
+                (result.monitor_id,),
+            ).fetchone()
+            if monitor is None:
+                return
+
+            incident = connection.execute(
+                "SELECT * FROM incidents WHERE monitor_id = ? AND resolved_at IS NULL "
                 "ORDER BY id DESC LIMIT 1",
                 (result.monitor_id,),
             ).fetchone()
-            if not result.success and open_incident is None:
+
+            if incident is None:
+                if result.success:
+                    return
+                failures = self._consecutive_count(connection, result.monitor_id, False)
+                if failures >= monitor["failure_threshold"]:
+                    connection.execute(
+                        """INSERT INTO incidents
+                        (monitor_id, opened_at, reason, failure_count)
+                        VALUES (?, ?, ?, ?)""",
+                        (
+                            result.monitor_id, result.checked_at,
+                            result.error or "Check failed", failures,
+                        ),
+                    )
+                return
+
+            if result.success:
+                recoveries = incident["recovery_count"] + 1
                 connection.execute(
-                    "INSERT INTO incidents (monitor_id, opened_at, reason) VALUES (?, ?, ?)",
-                    (result.monitor_id, result.checked_at, result.error or "Check failed"),
+                    "UPDATE incidents SET recovery_count = ? WHERE id = ?",
+                    (recoveries, incident["id"]),
                 )
-            elif result.success and open_incident is not None:
+                if recoveries >= monitor["recovery_threshold"]:
+                    connection.execute(
+                        "UPDATE incidents SET resolved_at = ? WHERE id = ?",
+                        (result.checked_at, incident["id"]),
+                    )
+            else:
                 connection.execute(
-                    "UPDATE incidents SET resolved_at = ? WHERE id = ?",
-                    (result.checked_at, open_incident["id"]),
+                    """UPDATE incidents
+                    SET failure_count = failure_count + 1, recovery_count = 0
+                    WHERE id = ?""",
+                    (incident["id"],),
                 )
+
+    @staticmethod
+    def _consecutive_count(
+        connection: sqlite3.Connection, monitor_id: int, success: bool
+    ) -> int:
+        rows = connection.execute(
+            "SELECT success FROM check_results WHERE monitor_id = ? "
+            "ORDER BY id DESC LIMIT 1000",
+            (monitor_id,),
+        ).fetchall()
+        count = 0
+        for row in rows:
+            if bool(row["success"]) != success:
+                break
+            count += 1
+        return count
 
     def recent_results(self, monitor_id: int, limit: int = 20) -> list[CheckResult]:
         with self._connect() as connection:

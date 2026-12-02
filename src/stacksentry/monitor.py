@@ -18,12 +18,29 @@ def utc_now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _failure_type(exc: Exception) -> str:
+    if isinstance(exc, UnsafeTargetError):
+        message = str(exc).lower()
+        return "dns" if "resolve" in message else "security"
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.ConnectError):
+        message = str(exc).lower()
+        return "dns" if "resolve" in message or "dns" in message else "connection"
+    if isinstance(exc, httpx.HTTPError):
+        return "http_client"
+    if isinstance(exc, OSError):
+        return "connection"
+    return "check_error"
+
+
 async def perform_check(monitor: Monitor) -> CheckResult:
     """Run one HTTP check, recording timing and a concise failure reason."""
     started = time.perf_counter()
     status_code: int | None = None
     final_url = monitor.url
     error: str | None = None
+    failure_type: str | None = None
     success = False
 
     try:
@@ -32,7 +49,7 @@ async def perform_check(monitor: Monitor) -> CheckResult:
         async with httpx.AsyncClient(
             timeout=timeout,
             follow_redirects=False,
-            headers={"User-Agent": "StackSentry/0.1 (+https://github.com/Sandipeyy/StackSentry)"},
+            headers={"User-Agent": "StackSentry/0.3"},
         ) as client:
             for redirect_count in range(MAX_REDIRECTS + 1):
                 validate_target_url(current_url)
@@ -41,8 +58,7 @@ async def perform_check(monitor: Monitor) -> CheckResult:
                     if status_code in {301, 302, 303, 307, 308}:
                         location = response.headers.get("location")
                         if not location:
-                            message = "Redirect response did not include a Location header"
-                            raise RuntimeError(message)
+                            raise RuntimeError("Redirect response did not include a Location header")
                         if redirect_count == MAX_REDIRECTS:
                             raise RuntimeError("Maximum redirect count exceeded")
                         current_url = validate_redirect(current_url, location)
@@ -64,14 +80,18 @@ async def perform_check(monitor: Monitor) -> CheckResult:
                     success = expected and keyword_found
                     if not expected:
                         error = f"Unexpected HTTP status: {status_code}"
+                        failure_type = "http_status"
                     elif not keyword_found:
                         error = f"Expected keyword not found: {monitor.keyword!r}"
+                        failure_type = "keyword"
                     break
 
     except (httpx.HTTPError, UnsafeTargetError, RuntimeError, OSError) as exc:
         error = f"{type(exc).__name__}: {exc}"
+        failure_type = _failure_type(exc)
     except Exception as exc:  # Keep one broken target from stopping the scheduler.
         error = f"Unexpected error: {type(exc).__name__}: {exc}"
+        failure_type = "check_error"
 
     elapsed = (time.perf_counter() - started) * 1000
     return CheckResult(
@@ -82,4 +102,5 @@ async def perform_check(monitor: Monitor) -> CheckResult:
         response_time_ms=round(elapsed, 2),
         error=error,
         final_url=final_url,
+        failure_type=failure_type,
     )

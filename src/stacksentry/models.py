@@ -15,6 +15,10 @@ class Monitor:
     expected_status_codes: tuple[int, ...]
     keyword: str | None
     enabled: bool
+    failure_threshold: int = 1
+    recovery_threshold: int = 1
+    retries: int = 0
+    retry_delay_seconds: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +30,7 @@ class CheckResult:
     response_time_ms: float
     error: str | None
     final_url: str
+    failure_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

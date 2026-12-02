@@ -2,24 +2,24 @@
 
 **Open-source website and API monitoring for developers.**
 
-StackSentry is an early-stage, self-hosted monitoring engine. It checks public HTTP/HTTPS endpoints, records response history, tracks uptime, and opens or resolves incidents when a monitor changes state.
+StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.2.0` — core reliability update. The REST API, dashboard, notifications, and distributed probes are planned milestones, not included features.
+> Current release: `0.3.0` — monitoring thresholds, retries and diagnostics. The REST API, dashboard and notification integrations are planned work, not included features.
 
 ## What works today
 
 - HTTP and HTTPS GET checks
-- Configurable check intervals and request timeouts
-- Accepted HTTP status-code sets
+- Configurable intervals, timeouts and accepted status codes
 - Optional response keyword assertions
-- Response-time measurements
-- SQLite persistence for monitors and check history
-- Basic uptime calculation from recorded checks
-- Failure and recovery incident lifecycle
-- Enable and pause monitors without deleting history
-- Bounded concurrent checks to prevent unbounded scheduler fan-out
-- CLI commands for monitor management, immediate checks, history, and continuous monitoring
-- Initial SSRF protections for local and non-public targets
+- Per-monitor failure and recovery thresholds
+- Bounded retries for transient network failures and selected HTTP responses
+- Failure classification for timeouts, DNS, connection, HTTP status and keyword checks
+- SQLite persistence for monitors, check history and incidents
+- Uptime calculation from recorded checks
+- Enable and pause controls that preserve history
+- Bounded scheduler concurrency
+- CLI commands for monitor management, immediate checks, history and continuous monitoring
+- Initial SSRF protections, redirect validation and response-body limits
 
 ## Requirements
 
@@ -47,35 +47,39 @@ python -m pip install -e ".[dev]"
 
 ```bash
 stacksentry init
-stacksentry add homepage https://example.com --interval 60 --timeout 10
+stacksentry add homepage https://example.com --interval 60
 stacksentry list
 stacksentry check 1
 stacksentry history 1
 stacksentry run
 ```
 
-The minimum supported interval is 10 seconds. The default database location is:
+The default database location is `~/.local/share/stacksentry/stacksentry.db`. Set `STACKSENTRY_DB` to use another path.
 
-```text
-~/.local/share/stacksentry/stacksentry.db
-```
+## Tuning a monitor
 
-Override it with `STACKSENTRY_DB`:
-
-```bash
-STACKSENTRY_DB=./stacksentry.db stacksentry init
-```
-
-### Accepted status codes and keyword checks
+Thresholds and retry settings are configured when a monitor is created:
 
 ```bash
 stacksentry add api-health https://example.com/health \
   --interval 30 \
+  --timeout 8 \
   --expected-status 200,204 \
-  --keyword healthy
+  --keyword healthy \
+  --failure-threshold 3 \
+  --recovery-threshold 2 \
+  --retries 2 \
+  --retry-delay 1.5
 ```
 
-### Pause and resume monitors
+- `--failure-threshold`: consecutive failed checks required to open an incident.
+- `--recovery-threshold`: consecutive successful checks required to resolve an open incident.
+- `--retries`: additional attempts for transient failures. The final attempt is the result recorded in history.
+- `--retry-delay`: seconds between attempts.
+
+Defaults preserve the earlier behavior: one failure opens an incident, one success resolves it, and no retries are made. Retries are limited to timeouts, connection/DNS errors, HTTP client errors and status codes 408, 425, 429, 500, 502, 503 and 504. Permanent HTTP responses such as 404 are not retried.
+
+## Pause and resume
 
 ```bash
 stacksentry disable 1
@@ -83,32 +87,21 @@ stacksentry enable 1
 stacksentry list
 ```
 
-Pausing a monitor keeps its configuration and history. The continuous scheduler only checks enabled monitors. The manual `check` command can still run a one-off check for a paused monitor.
+Pausing a monitor keeps its configuration and history. The scheduler only checks enabled monitors. A manual `stacksentry check` still runs a one-off check for a paused monitor.
 
-### Scheduler concurrency
+## Scheduler concurrency
 
-The scheduler runs at most 10 checks at the same time by default. Configure the limit with `STACKSENTRY_MAX_CONCURRENT_CHECKS`:
+The scheduler runs at most 10 checks at once by default. Set `STACKSENTRY_MAX_CONCURRENT_CHECKS` to a value from 1 to 100 to change the limit.
 
 ```bash
 STACKSENTRY_MAX_CONCURRENT_CHECKS=20 stacksentry run
 ```
 
-The accepted range is 1–100. This setting limits concurrent checks; it does not change each monitor's interval or timeout.
-
-### Remove a monitor
-
-```bash
-stacksentry remove 1
-stacksentry remove 1 --yes
-```
-
-Removing a monitor also removes its check history and incidents.
-
 ## Security notes
 
 StackSentry is intended for a trusted, self-hosted operator in this release. It rejects non-HTTP(S) schemes, URL credentials, localhost, literal private/special-use IP addresses, and hostnames that resolve to non-public addresses. Redirect targets are validated before they are followed, and response bodies are capped at 1 MB for keyword checks.
 
-**This is not yet a hardened multi-tenant monitoring service.** DNS is validated before the HTTP client makes its connection, but the resolved address is not pinned to the socket. DNS rebinding and deployment-level egress controls require additional hardening before accepting monitor URLs from untrusted users. Run StackSentry with restricted network permissions and do not expose this preview as a public monitoring API.
+**This is not yet a hardened multi-tenant monitoring service.** DNS is validated before the HTTP client makes its connection, but the resolved address is not pinned to the socket. DNS rebinding and deployment-level egress controls need additional hardening before accepting monitor URLs from untrusted users. Run StackSentry with restricted network permissions and do not expose this preview as a public monitoring API.
 
 ## Development
 
@@ -118,21 +111,18 @@ ruff check .
 pytest -q
 ```
 
-GitHub Actions runs lint and tests on Python 3.11, 3.12, and 3.13.
+GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 
 ## Roadmap
 
-- [x] Core HTTP/HTTPS check execution
-- [x] SQLite monitor and result persistence
-- [x] Basic incident open/recovery tracking
-- [x] CLI and continuous scheduler
-- [x] Monitor enable/pause controls
-- [x] Bounded scheduler concurrency
-- [x] Initial automated tests and CI
+- [x] HTTP/HTTPS checks, SQLite storage and CLI
+- [x] Basic incident lifecycle and uptime calculation
+- [x] Monitor enable/pause controls and bounded concurrency
+- [x] Failure/recovery thresholds, transient retries and diagnostics
 - [ ] REST API and authentication
 - [ ] Web dashboard
-- [ ] Discord, Telegram, email, and webhook notifications
-- [ ] DNS, TCP, TLS expiry, and heartbeat monitors
+- [ ] Discord, Telegram, email and webhook notifications
+- [ ] DNS, TCP, TLS expiry and heartbeat monitors
 - [ ] Public status pages
 - [ ] Docker deployment and PostgreSQL support
 - [ ] Hardened multi-tenant and distributed monitoring

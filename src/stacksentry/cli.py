@@ -67,6 +67,16 @@ def add(
     keyword: str | None = typer.Option(
         None, help="Optional text that must appear in the response."
     ),
+    failure_threshold: int = typer.Option(
+        1, min=1, max=20, help="Consecutive failures required to open an incident."
+    ),
+    recovery_threshold: int = typer.Option(
+        1, min=1, max=20, help="Consecutive successes required to resolve an incident."
+    ),
+    retries: int = typer.Option(0, min=0, max=5, help="Retries for transient failures."),
+    retry_delay: float = typer.Option(
+        1.0, min=0.0, max=30.0, help="Delay between retries in seconds."
+    ),
 ) -> None:
     """Add a website or API monitor."""
     if not name.strip() or len(name) > 100:
@@ -83,6 +93,10 @@ def add(
         expected_status_codes=_parse_status_codes(expected_status),
         keyword=keyword,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        failure_threshold=failure_threshold,
+        recovery_threshold=recovery_threshold,
+        retries=retries,
+        retry_delay_seconds=retry_delay,
     )
     console.print(f"[green]Added monitor #{monitor.id}[/green] {monitor.name} → {monitor.url}")
 
@@ -150,6 +164,8 @@ def check(monitor_id: int = typer.Argument(..., min=1)) -> None:
     )
     if result.error:
         console.print(f"[red]{result.error}[/red]")
+    if result.failure_type:
+        console.print(f"Failure type: {result.failure_type}")
 
 
 @app.command()
@@ -181,6 +197,7 @@ def history(
     table.add_column("Result")
     table.add_column("HTTP", justify="right")
     table.add_column("Latency", justify="right")
+    table.add_column("Failure type")
     table.add_column("Error", overflow="fold")
     for result in results:
         table.add_row(
@@ -188,6 +205,7 @@ def history(
             "UP" if result.success else "DOWN",
             str(result.status_code or "—"),
             f"{result.response_time_ms:.2f} ms",
+            result.failure_type or "—",
             result.error or "—",
         )
     console.print(table)

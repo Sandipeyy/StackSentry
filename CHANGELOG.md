@@ -1,9 +1,19 @@
 # Changelog
 
-## 0.1.0 — Initial core preview
+## 0.3.0
 
-- Added asynchronous HTTP/HTTPS monitor checks.
-- Added SQLite persistence for monitors, check history, and incidents.
-- Added CLI commands for initialization, monitor management, checks, history, and scheduling.
-- Added basic URL validation and redirect checks.
-- Added initial test suite and GitHub Actions workflow.
+- Added per-monitor consecutive failure and recovery thresholds.
+- Added bounded retries for transient network failures and selected HTTP status codes.
+- Classified check failures for clearer CLI history and diagnostics.
+- Added automatic SQLite schema upgrades for existing databases.
+- Preserved the previous defaults for existing monitoring behavior.
+
+## 0.2.0
+
+- Added monitor enable and pause controls.
+- Bounded scheduler concurrency with a configurable limit.
+- Added service tests and updated usage documentation.
+
+## 0.1.0
+
+- Initial HTTP/HTTPS monitoring engine, SQLite storage and CLI.
