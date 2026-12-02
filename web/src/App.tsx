@@ -87,9 +87,10 @@ function App() {
     setLoading(true);
     setError("");
     try {
-      const [monitorRows, incidentRows] = await Promise.all([
+      const [monitorRows, incidentRows, pageRows] = await Promise.all([
         request<Monitor[]>("/monitors"),
         request<Incident[]>("/incidents/open"),
+        request<StatusPage[]>("/status-pages"),
       ]);
       setMonitors(monitorRows);
       setIncidents(incidentRows);\n      setStatusPages(pageRows);
