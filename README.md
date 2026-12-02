@@ -4,21 +4,20 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.3.0` — monitoring thresholds, retries and diagnostics. The REST API, dashboard and notification integrations are planned work, not included features.
+> Current release: `0.4.0` — authenticated REST API alongside the existing CLI and monitoring engine.
 
 ## What works today
 
 - HTTP and HTTPS GET checks
-- Configurable intervals, timeouts and accepted status codes
-- Optional response keyword assertions
+- Configurable intervals, timeouts, accepted status codes and response keywords
 - Per-monitor failure and recovery thresholds
 - Bounded retries for transient network failures and selected HTTP responses
 - Failure classification for timeouts, DNS, connection, HTTP status and keyword checks
 - SQLite persistence for monitors, check history and incidents
-- Uptime calculation from recorded checks
-- Enable and pause controls that preserve history
+- Uptime calculation, incident tracking and monitor enable/pause controls
 - Bounded scheduler concurrency
 - CLI commands for monitor management, immediate checks, history and continuous monitoring
+- Authenticated REST API for monitor management, checks, history and open incidents
 - Initial SSRF protections, redirect validation and response-body limits
 
 ## Requirements
@@ -56,9 +55,47 @@ stacksentry run
 
 The default database location is `~/.local/share/stacksentry/stacksentry.db`. Set `STACKSENTRY_DB` to use another path.
 
-## Tuning a monitor
+## REST API
 
-Thresholds and retry settings are configured when a monitor is created:
+The API shares the same SQLite database and monitoring service as the CLI. It does not run a separate monitoring engine.
+
+Set a long, random API key before starting the server:
+
+```bash
+export STACKSENTRY_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+stacksentry serve --host 127.0.0.1 --port 8000
+```
+
+On Windows PowerShell, set the variable with `$env:STACKSENTRY_API_KEY = "..."`.
+
+Every API route requires the `X-API-Key` header. If the key is missing from the environment, protected routes return `503`; missing or incorrect request credentials return `401`.
+
+Interactive API documentation is available at `/docs` while the server is running.
+
+### Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/v1/monitors` | List monitors |
+| POST | `/api/v1/monitors` | Create a monitor |
+| GET | `/api/v1/monitors/{id}` | Read monitor configuration |
+| DELETE | `/api/v1/monitors/{id}` | Remove a monitor and its history |
+| POST | `/api/v1/monitors/{id}/check` | Run an immediate check |
+| GET | `/api/v1/monitors/{id}/history` | Read recent check results |
+| GET | `/api/v1/incidents/open` | List open incidents |
+
+Example request:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/monitors \
+  -H "X-API-Key: $STACKSENTRY_API_KEY"
+```
+
+Monitor creation accepts JSON fields such as `name`, `url`, `interval_seconds`, `timeout_seconds`, `expected_status_codes`, `keyword`, `failure_threshold`, `recovery_threshold`, `retries` and `retry_delay_seconds`. Unknown fields are rejected.
+
+The API key is supplied by the operator through the environment; StackSentry does not store or return it. Use HTTPS or a trusted reverse proxy when accessing the API over a network. Do not expose this preview directly to the public internet.
+
+## Tuning a monitor
 
 ```bash
 stacksentry add api-health https://example.com/health \
@@ -74,10 +111,10 @@ stacksentry add api-health https://example.com/health \
 
 - `--failure-threshold`: consecutive failed checks required to open an incident.
 - `--recovery-threshold`: consecutive successful checks required to resolve an open incident.
-- `--retries`: additional attempts for transient failures. The final attempt is the result recorded in history.
+- `--retries`: additional attempts for transient failures.
 - `--retry-delay`: seconds between attempts.
 
-Defaults preserve the earlier behavior: one failure opens an incident, one success resolves it, and no retries are made. Retries are limited to timeouts, connection/DNS errors, HTTP client errors and status codes 408, 425, 429, 500, 502, 503 and 504. Permanent HTTP responses such as 404 are not retried.
+Defaults preserve earlier behavior: one failure opens an incident, one success resolves it, and no retries are made. Retries are limited to timeouts, connection/DNS errors, HTTP client errors and status codes 408, 425, 429, 500, 502, 503 and 504.
 
 ## Pause and resume
 
@@ -101,7 +138,7 @@ STACKSENTRY_MAX_CONCURRENT_CHECKS=20 stacksentry run
 
 StackSentry is intended for a trusted, self-hosted operator in this release. It rejects non-HTTP(S) schemes, URL credentials, localhost, literal private/special-use IP addresses, and hostnames that resolve to non-public addresses. Redirect targets are validated before they are followed, and response bodies are capped at 1 MB for keyword checks.
 
-**This is not yet a hardened multi-tenant monitoring service.** DNS is validated before the HTTP client makes its connection, but the resolved address is not pinned to the socket. DNS rebinding and deployment-level egress controls need additional hardening before accepting monitor URLs from untrusted users. Run StackSentry with restricted network permissions and do not expose this preview as a public monitoring API.
+**This is not yet a hardened multi-tenant monitoring service.** DNS is validated before the HTTP client makes its connection, but the resolved address is not pinned to the socket. DNS rebinding and deployment-level egress controls need additional hardening before accepting monitor URLs from untrusted users. The API uses one operator-managed shared key, not per-user identities or scoped credentials. Run StackSentry with restricted network permissions and place it behind HTTPS before remote access.
 
 ## Development
 
@@ -116,16 +153,15 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 ## Roadmap
 
 - [x] HTTP/HTTPS checks, SQLite storage and CLI
-- [x] Basic incident lifecycle and uptime calculation
-- [x] Monitor enable/pause controls and bounded concurrency
+- [x] Incident lifecycle, uptime calculation and scheduler controls
 - [x] Failure/recovery thresholds, transient retries and diagnostics
-- [ ] REST API and authentication
+- [x] Authenticated REST API for monitor and incident operations
 - [ ] Web dashboard
 - [ ] Discord, Telegram, email and webhook notifications
 - [ ] DNS, TCP, TLS expiry and heartbeat monitors
 - [ ] Public status pages
 - [ ] Docker deployment and PostgreSQL support
-- [ ] Hardened multi-tenant and distributed monitoring
+- [ ] Per-user authentication, scoped API keys, rate limiting and hardened multi-tenant operation
 
 ## License
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stacksentry"
-version = "0.3.0"
+version = "0.4.0"
 description = "Open-source website and API monitoring for developers."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,9 +25,11 @@ classifiers = [
   "Topic :: System :: Monitoring",
 ]
 dependencies = [
+  "fastapi>=0.115,<1.0",
   "httpx>=0.27,<1.0",
   "typer>=0.12,<1.0",
   "rich>=13.7,<15.0",
+  "uvicorn>=0.30,<1.0",
 ]
 
 [project.optional-dependencies]

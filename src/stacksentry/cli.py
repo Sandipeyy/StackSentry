@@ -223,3 +223,18 @@ def remove(
         console.print(f"[green]Removed monitor #{monitor_id}.[/green]")
     else:
         raise typer.BadParameter(f"Monitor {monitor_id} does not exist")
+
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Interface to bind the API server to."),
+    port: int = typer.Option(8000, min=1, max=65535, help="TCP port for the API server."),
+) -> None:
+    """Start the authenticated REST API."""
+    import uvicorn
+
+    console.print(
+        f"[green]StackSentry API listening on http://{host}:{port}[/green]"
+    )
+    uvicorn.run("stacksentry.api:app", host=host, port=port, factory=False)
