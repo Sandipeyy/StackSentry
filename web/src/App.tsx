@@ -93,7 +93,8 @@ function App() {
         request<StatusPage[]>("/status-pages"),
       ]);
       setMonitors(monitorRows);
-      setIncidents(incidentRows);\n      setStatusPages(pageRows);
+      setIncidents(incidentRows);
+      setStatusPages(pageRows);
       const checks = await Promise.all(
         monitorRows.map(async (monitor) => {
           try {
