@@ -11,7 +11,6 @@ from rich.table import Table
 
 from stacksentry import __version__
 from stacksentry.config import database_path
-from stacksentry.monitor import perform_check
 from stacksentry.security import UnsafeTargetError, validate_target_url
 from stacksentry.service import MonitoringService
 from stacksentry.storage import Storage
