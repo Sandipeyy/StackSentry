@@ -93,7 +93,10 @@ class NotificationDispatcher:
                 delivered_at = datetime.now(UTC).isoformat(timespec="seconds")
                 error = None
                 break
-            except (httpx.HTTPError, OSError, smtplib.SMTPException, ValueError) as exc:
+            except ValueError as exc:
+                error = str(exc)[:500]
+                break
+            except (httpx.HTTPError, OSError, smtplib.SMTPException) as exc:
                 error = str(exc)[:500]
                 if attempt < MAX_ATTEMPTS:
                     await asyncio.sleep(0.25 * attempt)
