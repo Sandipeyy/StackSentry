@@ -190,3 +190,16 @@ async def test_container_lifespan_starts_and_stops_scheduler(tmp_path, monkeypat
         await asyncio.wait_for(started.wait(), timeout=1)
 
     assert stopped.is_set()
+
+
+
+def test_configuration_validation_rejects_example_api_key(tmp_path, monkeypatch):
+    from stacksentry.config import validate_configuration
+
+    monkeypatch.setenv("STACKSENTRY_API_KEY", "replace-this-with-a-long-random-secret")
+    monkeypatch.setenv("STACKSENTRY_DB", str(tmp_path / "stacksentry.db"))
+    monkeypatch.setenv("STACKSENTRY_MAX_CONCURRENT_CHECKS", "10")
+
+    assert any(
+        "private random value" in error for error in validate_configuration()
+    )

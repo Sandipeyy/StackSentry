@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+The first stable release for trusted, self-hosted deployments.
+
+- Added `stacksentry config-check` to validate API credentials, database access, scheduler limits and optional notification settings.
+- Aligned the Python package, dashboard and displayed application versions at 1.0.0.
+- Updated the package metadata to Production/Stable and clarified the supported security model.
+- Added a tagged GitHub release workflow that builds and attaches Python distribution archives.
+
+
 ## 0.9.0
 
 - Added a multi-stage production Docker image that builds and serves the web dashboard with the API.

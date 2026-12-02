@@ -237,7 +237,7 @@ function App() {
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
           <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
-          <div className="version">StackSentry v0.8.0</div>
+          <div className="version">StackSentry v1.0.0</div>
         </div>
       </aside>
 

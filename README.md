@@ -150,7 +150,7 @@ curl http://127.0.0.1:8000/api/v1/monitors \
 
 Monitor creation accepts `monitor_type` (`http`, `dns`, `tcp`, `tls` or `heartbeat`), plus `target_port` for TCP/TLS, `expected_ip` for DNS and `heartbeat_timeout_seconds` for heartbeat monitors. HTTP monitor creation also accepts fields such as `name`, `url`, `interval_seconds`, `timeout_seconds`, `expected_status_codes`, `keyword`, `failure_threshold`, `recovery_threshold`, `retries` and `retry_delay_seconds`. Unknown fields are rejected.
 
-The API key is supplied by the operator through the environment; StackSentry does not store or return it. Use HTTPS or a trusted reverse proxy when accessing the API over a network. Do not expose this preview directly to the public internet.
+The API key is supplied by the operator through the environment; StackSentry does not store or return it. Use HTTPS or a trusted reverse proxy when accessing the API over a network. Do not expose the dashboard or API directly to the public internet.
 
 ## Advanced monitor types
 

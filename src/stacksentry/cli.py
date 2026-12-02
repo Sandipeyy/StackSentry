@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stacksentry import __version__
-from stacksentry.config import database_path, max_concurrent_checks
+from stacksentry.config import database_path, max_concurrent_checks, validate_configuration
 from stacksentry.security import UnsafeTargetError, validate_target_url
 from stacksentry.service import MonitoringService
 from stacksentry.storage import Storage
@@ -48,6 +48,17 @@ def main() -> None:
 def version() -> None:
     """Print the installed StackSentry version."""
     console.print(f"StackSentry {__version__}")
+
+
+@app.command("config-check")
+def config_check() -> None:
+    """Validate runtime configuration without printing secret values."""
+    errors = validate_configuration()
+    if errors:
+        for error in errors:
+            console.print(f"[red]ERROR[/red] {error}")
+        raise typer.Exit(code=1)
+    console.print("[green]Configuration is valid.[/green]")
 
 
 @app.command()
