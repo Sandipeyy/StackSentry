@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from stacksentry.notifications import NotificationDispatcher, configured_targets
 from stacksentry.models import CheckResult
+from stacksentry.notifications import NotificationDispatcher, configured_targets
 from stacksentry.storage import Storage
 
 

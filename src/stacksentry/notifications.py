@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import smtplib
@@ -185,7 +184,9 @@ class NotificationDispatcher:
             "0", "false", "no",
         }
         if use_ssl:
-            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=10) as smtp:
+            with smtplib.SMTP_SSL(
+                host, port, context=ssl.create_default_context(), timeout=10
+            ) as smtp:
                 if username:
                     smtp.login(username, password)
                 smtp.send_message(message)
