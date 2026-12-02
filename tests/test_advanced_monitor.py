@@ -49,7 +49,13 @@ async def test_tcp_check_reports_reachable_port(monkeypatch):
 
 
 async def test_heartbeat_requires_recent_ping():
-    missing = await perform_check(make_monitor("heartbeat", "heartbeat://worker", {"heartbeat_timeout_seconds": 120}))
+    missing = await perform_check(
+        make_monitor(
+            "heartbeat",
+            "heartbeat://worker",
+            {"heartbeat_timeout_seconds": 120},
+        )
+    )
     assert missing.success is False
     assert missing.failure_type == "timeout"
 

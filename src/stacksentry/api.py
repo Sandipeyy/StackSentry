@@ -153,7 +153,9 @@ def create_app(
         else:
             host = (payload.url or "").strip().rstrip(".").lower()
             if not host or len(host) > 253 or "://" in host or "/" in host:
-                raise HTTPException(status_code=422, detail="Provide a hostname or public IP address")
+                raise HTTPException(
+                    status_code=422, detail="Provide a hostname or public IP address"
+                )
             safe_url = host
             if payload.monitor_type in {"tcp", "tls"}:
                 if payload.target_port is None:
@@ -163,9 +165,13 @@ def create_app(
                 try:
                     expected = ipaddress.ip_address(payload.expected_ip)
                 except ValueError as exc:
-                    raise HTTPException(status_code=422, detail="expected_ip must be a valid IP address") from exc
+                    raise HTTPException(
+                        status_code=422, detail="expected_ip must be a valid IP address"
+                    ) from exc
                 if not expected.is_global:
-                    raise HTTPException(status_code=422, detail="expected_ip must be a public IP address")
+                    raise HTTPException(
+                        status_code=422, detail="expected_ip must be a public IP address"
+                    )
                 target_config["expected_ip"] = str(expected)
         try:
             monitor = store.add_monitor(

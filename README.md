@@ -113,7 +113,7 @@ Heartbeat monitors are push-based. Create one with `monitor_type` set to `heartb
 CLI examples:
 
 ```bash
-stacksentry add public-dns example.com --type dns --expected-ip 203.0.113.10
+stacksentry add public-dns example.com --type dns --expected-ip 1.1.1.1
 stacksentry add database-port db.example.net --type tcp --port 5432
 stacksentry add website-tls example.com --type tls --port 443
 stacksentry add nightly-backup ignored --type heartbeat --heartbeat-timeout 900

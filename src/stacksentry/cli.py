@@ -77,10 +77,18 @@ def add(
     retry_delay: float = typer.Option(
         1.0, min=0.0, max=30.0, help="Delay between retries in seconds."
     ),
-    monitor_type: str = typer.Option("http", "--type", help="Monitor type: http, dns, tcp, tls or heartbeat."),
-    target_port: int | None = typer.Option(None, "--port", min=1, max=65535, help="TCP/TLS target port."),
-    expected_ip: str | None = typer.Option(None, "--expected-ip", help="Expected public IP for DNS checks."),
-    heartbeat_timeout: int | None = typer.Option(None, "--heartbeat-timeout", min=10, help="Maximum heartbeat age in seconds."),
+    monitor_type: str = typer.Option(
+        "http", "--type", help="Monitor type: http, dns, tcp, tls or heartbeat."
+    ),
+    target_port: int | None = typer.Option(
+        None, "--port", min=1, max=65535, help="TCP/TLS target port."
+    ),
+    expected_ip: str | None = typer.Option(
+        None, "--expected-ip", help="Expected public IP for DNS checks."
+    ),
+    heartbeat_timeout: int | None = typer.Option(
+        None, "--heartbeat-timeout", min=10, help="Maximum heartbeat age in seconds."
+    ),
 ) -> None:
     """Add an HTTP, DNS, TCP, TLS or heartbeat monitor."""
     if not name.strip() or len(name) > 100:

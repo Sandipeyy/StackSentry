@@ -212,7 +212,8 @@ class Storage:
         """Record a heartbeat received from an external scheduled job."""
         with self._connect() as connection:
             cursor = connection.execute(
-                "UPDATE monitors SET last_heartbeat_at = ? WHERE id = ? AND monitor_type = 'heartbeat'",
+                "UPDATE monitors SET last_heartbeat_at = ? "
+                "WHERE id = ? AND monitor_type = 'heartbeat'",
                 (received_at, monitor_id),
             )
         return cursor.rowcount > 0
