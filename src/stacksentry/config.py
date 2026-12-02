@@ -43,8 +43,10 @@ def validate_configuration() -> list[str]:
 
     errors: list[str] = []
     api_key = os.environ.get("STACKSENTRY_API_KEY", "")
-    if len(api_key) < 32:
-        errors.append("STACKSENTRY_API_KEY must contain at least 32 characters")
+    if len(api_key) < 32 or api_key.lower().startswith(("replace-", "change-me", "your-")):
+        errors.append(
+            "STACKSENTRY_API_KEY must be a private random value of at least 32 characters"
+        )
 
     try:
         max_concurrent_checks()
@@ -68,8 +70,12 @@ def validate_configuration() -> list[str]:
             destination = destination.strip()
             if not destination:
                 continue
-            parsed = urlsplit(destination)
-            if parsed.scheme != "https" or not parsed.hostname:
+            try:
+                parsed = urlsplit(destination)
+                valid = parsed.scheme == "https" and bool(parsed.hostname)
+            except ValueError:
+                valid = False
+            if not valid:
                 errors.append(f"{variable} entries must be valid HTTPS URLs")
                 break
 

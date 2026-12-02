@@ -167,7 +167,7 @@ def test_health_endpoint_does_not_require_api_key(tmp_path):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "0.9.0"}
+    assert response.json() == {"status": "ok", "version": "1.0.0"}
 
 
 
@@ -203,3 +203,41 @@ def test_configuration_validation_rejects_example_api_key(tmp_path, monkeypatch)
     assert any(
         "private random value" in error for error in validate_configuration()
     )
+
+
+
+def test_configuration_validation_accepts_valid_minimal_environment(tmp_path, monkeypatch):
+    from stacksentry.config import validate_configuration
+
+    monkeypatch.setenv("STACKSENTRY_API_KEY", "a" * 48)
+    monkeypatch.setenv("STACKSENTRY_DB", str(tmp_path / "data" / "stacksentry.db"))
+    monkeypatch.setenv("STACKSENTRY_MAX_CONCURRENT_CHECKS", "10")
+    for name in (
+        "STACKSENTRY_WEBHOOK_URLS",
+        "STACKSENTRY_DISCORD_WEBHOOK_URLS",
+        "STACKSENTRY_SMTP_HOST",
+        "STACKSENTRY_EMAIL_FROM",
+        "STACKSENTRY_EMAIL_TO",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    assert validate_configuration() == []
+
+
+def test_configuration_validation_reports_invalid_settings(tmp_path, monkeypatch):
+    from stacksentry.config import validate_configuration
+
+    monkeypatch.setenv("STACKSENTRY_API_KEY", "short")
+    monkeypatch.setenv("STACKSENTRY_DB", str(tmp_path / "stacksentry.db"))
+    monkeypatch.setenv("STACKSENTRY_MAX_CONCURRENT_CHECKS", "0")
+    monkeypatch.setenv("STACKSENTRY_WEBHOOK_URLS", "http://example.com/hook")
+    monkeypatch.setenv("STACKSENTRY_SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("STACKSENTRY_EMAIL_FROM", "alerts@example.com")
+    monkeypatch.delenv("STACKSENTRY_EMAIL_TO", raising=False)
+
+    errors = validate_configuration()
+
+    assert any("STACKSENTRY_API_KEY" in error for error in errors)
+    assert any("MAX_CONCURRENT_CHECKS" in error for error in errors)
+    assert any("HTTPS" in error for error in errors)
+    assert any("SMTP notifications require" in error for error in errors)
