@@ -58,7 +58,9 @@ async def perform_check(monitor: Monitor) -> CheckResult:
                     if status_code in {301, 302, 303, 307, 308}:
                         location = response.headers.get("location")
                         if not location:
-                            raise RuntimeError("Redirect response did not include a Location header")
+                            raise RuntimeError(
+                                "Redirect response did not include a Location header"
+                            )
                         if redirect_count == MAX_REDIRECTS:
                             raise RuntimeError("Maximum redirect count exceeded")
                         current_url = validate_redirect(current_url, location)
