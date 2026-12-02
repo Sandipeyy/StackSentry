@@ -4,7 +4,7 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints, DNS records, TCP services, TLS certificates and scheduled-job heartbeats. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.9.0` — Docker deployment with a bundled dashboard, authenticated REST API, CLI and monitoring engine.
+> Current release: `1.0.0` — Docker deployment with a bundled dashboard, authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
