@@ -57,7 +57,8 @@ def validate_target_url(url: str) -> str:
             raise UnsafeTargetError("Private or special-use IP addresses are not allowed")
     else:
         try:
-            records = socket.getaddrinfo(hostname, port or (443 if parsed.scheme == "https" else 80))
+            service_port = port or (443 if parsed.scheme == "https" else 80)
+            records = socket.getaddrinfo(hostname, service_port)
         except socket.gaierror as exc:
             raise UnsafeTargetError(f"Could not resolve hostname: {exc}") from exc
         addresses = {record[4][0] for record in records}

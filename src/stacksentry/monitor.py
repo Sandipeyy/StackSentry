@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 
@@ -15,7 +15,7 @@ MAX_REDIRECTS = 5
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 async def perform_check(monitor: Monitor) -> CheckResult:
@@ -41,7 +41,8 @@ async def perform_check(monitor: Monitor) -> CheckResult:
                     if status_code in {301, 302, 303, 307, 308}:
                         location = response.headers.get("location")
                         if not location:
-                            raise RuntimeError("Redirect response did not include a Location header")
+                            message = "Redirect response did not include a Location header"
+                            raise RuntimeError(message)
                         if redirect_count == MAX_REDIRECTS:
                             raise RuntimeError("Maximum redirect count exceeded")
                         current_url = validate_redirect(current_url, location)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import typer
 from rich.console import Console
@@ -32,7 +32,8 @@ def _parse_status_codes(value: str) -> tuple[int, ...]:
     try:
         codes = tuple(sorted({int(part.strip()) for part in value.split(",") if part.strip()}))
     except ValueError as exc:
-        raise typer.BadParameter("Use comma-separated HTTP status codes, for example 200,204") from exc
+        message = "Use comma-separated HTTP status codes, for example 200,204"
+        raise typer.BadParameter(message) from exc
     if not codes or any(code < 100 or code > 599 for code in codes):
         raise typer.BadParameter("Status codes must be between 100 and 599")
     return codes
@@ -63,7 +64,9 @@ def add(
     interval: int = typer.Option(60, min=10, help="Check interval in seconds (minimum 10)."),
     timeout: float = typer.Option(10.0, min=1.0, max=60.0, help="Request timeout in seconds."),
     expected_status: str = typer.Option("200", help="Comma-separated accepted HTTP status codes."),
-    keyword: str | None = typer.Option(None, help="Optional text that must appear in the response."),
+    keyword: str | None = typer.Option(
+        None, help="Optional text that must appear in the response."
+    ),
 ) -> None:
     """Add a website or API monitor."""
     if not name.strip() or len(name) > 100:
@@ -79,7 +82,7 @@ def add(
         timeout_seconds=timeout,
         expected_status_codes=_parse_status_codes(expected_status),
         keyword=keyword,
-        created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        created_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     console.print(f"[green]Added monitor #{monitor.id}[/green] {monitor.name} → {monitor.url}")
 
@@ -98,7 +101,11 @@ def list_monitors() -> None:
     for summary in _storage().summaries():
         result = summary.last_result
         state = "UP" if result and result.success else "DOWN" if result else "PENDING"
-        uptime = f"{summary.uptime_percentage:.2f}%" if summary.uptime_percentage is not None else "—"
+        uptime = (
+            f"{summary.uptime_percentage:.2f}%"
+            if summary.uptime_percentage is not None
+            else "—"
+        )
         table.add_row(
             str(summary.monitor.id),
             summary.monitor.name,

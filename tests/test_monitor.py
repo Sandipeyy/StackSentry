@@ -8,7 +8,8 @@ def make_client_patch(monkeypatch, handler):
     original_client = httpx.AsyncClient
 
     def client_factory(*args, **kwargs):
-        return original_client(transport=httpx.MockTransport(handler), *args, **kwargs)
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return original_client(*args, **kwargs)
 
     class HttpxShim:
         AsyncClient = staticmethod(client_factory)
@@ -23,7 +24,9 @@ async def test_successful_http_check(monkeypatch) -> None:
         return httpx.Response(200, text="service operational")
 
     make_client_patch(monkeypatch, handler)
-    monitor = Monitor(1, "status", "https://status.example.test/", 60, 5, (200,), "operational", True)
+    monitor = Monitor(
+        1, "status", "https://status.example.test/", 60, 5, (200,), "operational", True
+    )
 
     result = await perform_check(monitor)
 

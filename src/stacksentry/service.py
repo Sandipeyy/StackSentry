@@ -8,8 +8,8 @@ import time
 from collections.abc import Awaitable, Callable
 
 from stacksentry.config import max_concurrent_checks
-from stacksentry.monitor import perform_check
 from stacksentry.models import CheckResult, Monitor
+from stacksentry.monitor import perform_check
 from stacksentry.storage import Storage
 
 logger = logging.getLogger(__name__)

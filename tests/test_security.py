@@ -13,7 +13,10 @@ def test_rejects_localhost() -> None:
         validate_target_url("http://localhost:8000/health")
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.8", "192.168.1.2", "169.254.169.254", "::1"])
+@pytest.mark.parametrize(
+    "address",
+    ["127.0.0.1", "10.0.0.8", "192.168.1.2", "169.254.169.254", "::1"],
+)
 def test_rejects_non_public_ip_literals(address: str) -> None:
     with pytest.raises(UnsafeTargetError):
         validate_target_url(f"http://[{address}]/" if ":" in address else f"http://{address}/")
