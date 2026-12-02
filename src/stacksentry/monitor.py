@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
+import socket
+import ssl
 import time
 from datetime import UTC, datetime
 
@@ -34,7 +38,7 @@ def _failure_type(exc: Exception) -> str:
     return "check_error"
 
 
-async def perform_check(monitor: Monitor) -> CheckResult:
+async def _perform_http_check(monitor: Monitor) -> CheckResult:
     """Run one HTTP check, recording timing and a concise failure reason."""
     started = time.perf_counter()
     status_code: int | None = None
@@ -104,5 +108,144 @@ async def perform_check(monitor: Monitor) -> CheckResult:
         response_time_ms=round(elapsed, 2),
         error=error,
         final_url=final_url,
+        failure_type=failure_type,
+    )
+
+
+
+def _public_addresses(host: str, port: int) -> list[tuple]:
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if not literal.is_global:
+            raise UnsafeTargetError("Private or special-use addresses are not allowed")
+        family = socket.AF_INET6 if literal.version == 6 else socket.AF_INET
+        address = (str(literal), port, 0, 0) if family == socket.AF_INET6 else (str(literal), port)
+        return [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", address)]
+
+    try:
+        records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise UnsafeTargetError(f"Could not resolve hostname: {exc}") from exc
+    if not records:
+        raise UnsafeTargetError("Hostname did not resolve to an address")
+    for record in records:
+        address = ipaddress.ip_address(record[4][0].split("%", maxsplit=1)[0])
+        if not address.is_global:
+            raise UnsafeTargetError("Hostname resolves to a private or special-use address")
+    return records
+
+
+def _connect_public(host: str, port: int, timeout: float) -> socket.socket:
+    last_error: OSError | None = None
+    for family, socktype, proto, _, address in _public_addresses(host, port):
+        connection = socket.socket(family, socktype, proto)
+        connection.settimeout(timeout)
+        try:
+            connection.connect(address)
+            return connection
+        except OSError as exc:
+            last_error = exc
+            connection.close()
+    if last_error:
+        raise last_error
+    raise OSError("No usable public address was found")
+
+
+def _advanced_check(monitor: Monitor) -> tuple[bool, str | None, str | None]:
+    host = monitor.url
+    config = monitor.target_config
+    if not host or len(host) > 253 or host.lower() == "localhost":
+        raise UnsafeTargetError("A valid public hostname is required")
+
+    if monitor.monitor_type == "dns":
+        records = _public_addresses(host, 443)
+        addresses = sorted({record[4][0] for record in records})
+        expected_ip = config.get("expected_ip")
+        if expected_ip and expected_ip not in addresses:
+            return False, f"Expected {expected_ip}; resolved {', '.join(addresses)}", "dns"
+        return True, f"Resolved {', '.join(addresses)}", None
+
+    port = int(config.get("port", 443 if monitor.monitor_type == "tls" else 0))
+    if not 1 <= port <= 65535:
+        raise ValueError("A valid TCP port is required")
+    connection = _connect_public(host, port, monitor.timeout_seconds)
+    if monitor.monitor_type == "tcp":
+        connection.close()
+        return True, f"TCP port {port} is reachable", None
+    if monitor.monitor_type == "tls":
+        context = ssl.create_default_context()
+        try:
+            with context.wrap_socket(connection, server_hostname=host) as secured:
+                certificate = secured.getpeercert()
+                expiry_value = certificate.get("notAfter")
+                if not expiry_value:
+                    raise ssl.SSLError("Certificate expiry could not be read")
+                expiry = datetime.strptime(
+                    expiry_value, "%b %d %H:%M:%S %Y %Z"
+                ).replace(tzinfo=UTC)
+                if expiry <= datetime.now(UTC):
+                    return False, "TLS certificate has expired", "tls"
+                return True, f"TLS certificate valid until {expiry.isoformat()}", None
+        except Exception:
+            connection.close()
+            raise
+    connection.close()
+    raise ValueError(f"Unsupported monitor type: {monitor.monitor_type}")
+
+
+async def perform_check(monitor: Monitor) -> CheckResult:
+    """Run the configured monitor type without blocking the scheduler."""
+    if monitor.monitor_type == "http":
+        return await _perform_http_check(monitor)
+
+    started = time.perf_counter()
+    success = False
+    error: str | None = None
+    failure_type: str | None = None
+    try:
+        if monitor.monitor_type == "heartbeat":
+            grace = int(
+                monitor.target_config.get(
+                    "heartbeat_timeout_seconds", monitor.interval_seconds * 2
+                )
+            )
+            if not monitor.last_heartbeat_at:
+                raise TimeoutError("No heartbeat has been received yet")
+            last_seen = datetime.fromisoformat(
+                monitor.last_heartbeat_at.replace("Z", "+00:00")
+            ).astimezone(UTC)
+            age = (datetime.now(UTC) - last_seen).total_seconds()
+            if age > grace:
+                raise TimeoutError(f"Heartbeat overdue by {int(age - grace)} seconds")
+            success = True
+        else:
+            success, error, failure_type = await asyncio.wait_for(
+                asyncio.to_thread(_advanced_check, monitor),
+                timeout=monitor.timeout_seconds,
+            )
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        if isinstance(exc, (TimeoutError, socket.timeout, asyncio.TimeoutError)):
+            failure_type = "timeout"
+        elif isinstance(exc, UnsafeTargetError):
+            failure_type = "dns"
+        elif isinstance(exc, ssl.SSLError):
+            failure_type = "tls"
+        elif isinstance(exc, OSError):
+            failure_type = "connection"
+        else:
+            failure_type = "check_error"
+
+    return CheckResult(
+        monitor_id=monitor.id,
+        checked_at=utc_now(),
+        success=success,
+        status_code=None,
+        response_time_ms=round((time.perf_counter() - started) * 1000, 2),
+        error=error,
+        final_url=monitor.url,
         failure_type=failure_type,
     )
