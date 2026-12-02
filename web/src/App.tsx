@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import {
+  Activity,
+  AlertCircle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Check,
+  CircleHelp,
+  ExternalLink,
+  Globe2,
+  KeyRound,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+
+type Monitor = {
+  id: number;
+  name: string;
+  url: string;
+  interval_seconds: number;
+  enabled: boolean;
+  failure_threshold: number;
+  recovery_threshold: number;
+};
+type Result = {
+  monitor_id: number;
+  checked_at: string;
+  success: boolean;
+  status_code: number | null;
+  response_time_ms: number;
+  error: string | null;
+  failure_type: string | null;
+};
+type Incident = {
+  id: number;
+  monitor_id: number;
+  name: string;
+  url: string;
+  opened_at: string;
+  reason: string;
+  failure_count: number;
+};
+
+const API = "/api/v1";
+
+function App() {
+  const [apiKey, setApiKey] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [latest, setLatest] = useState<Record<number, Result>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    const response = await fetch(`${API}${path}`, {
+      ...init,
+      headers: {
+        "X-API-Key": apiKey,
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.detail ?? `Request failed (${response.status})`);
+    }
+    if (response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
+  }, [apiKey]);
+
+  const refresh = useCallback(async () => {
+    if (!apiKey.trim()) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [monitorRows, incidentRows] = await Promise.all([
+        request<Monitor[]>("/monitors"),
+        request<Incident[]>("/incidents/open"),
+      ]);
+      setMonitors(monitorRows);
+      setIncidents(incidentRows);
+      const checks = await Promise.all(
+        monitorRows.map(async (monitor) => {
+          try {
+            const history = await request<Result[]>(`/monitors/${monitor.id}/history?limit=1`);
+            return [monitor.id, history[0]] as const;
+          } catch {
+            return [monitor.id, undefined] as const;
+          }
+        }),
+      );
+      setLatest(Object.fromEntries(checks.filter((entry): entry is readonly [number, Result] => Boolean(entry[1]))));
+      setConnected(true);
+    } catch (cause) {
+      setConnected(false);
+      setError(cause instanceof Error ? cause.message : "Unable to connect to StackSentry");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiKey, request]);
+
+  useEffect(() => {
+    if (connected) void refresh();
+    // Refresh is intentionally user-driven; avoid a polling loop in the first release.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const stats = useMemo(() => {
+    const online = monitors.filter((monitor) => latest[monitor.id]?.success).length;
+    const down = monitors.filter((monitor) => latest[monitor.id] && !latest[monitor.id].success).length;
+    return { total: monitors.length, online, down, incidents: incidents.length };
+  }, [incidents.length, latest, monitors]);
+
+  async function runCheck(id: number) {
+    setBusyId(id);
+    setError("");
+    try {
+      const result = await request<Result>(`/monitors/${id}/check`, { method: "POST" });
+      setLatest((current) => ({ ...current, [id]: result }));
+      const open = await request<Incident[]>("/incidents/open");
+      setIncidents(open);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Check failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeMonitor(id: number) {
+    if (!window.confirm("Delete this monitor and its stored history?")) return;
+    try {
+      await request<void>(`/monitors/${id}`, { method: "DELETE" });
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete monitor");
+    }
+  }
+
+  async function addMonitor(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      await request<Monitor>("/monitors", {
+        method: "POST",
+        body: JSON.stringify({
+          name: form.get("name"),
+          url: form.get("url"),
+          interval_seconds: Number(form.get("interval")),
+          timeout_seconds: 10,
+          expected_status_codes: [200],
+          failure_threshold: 3,
+          recovery_threshold: 2,
+        }),
+      });
+      setShowAdd(false);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add monitor");
+    }
+  }
+
+  if (!connected) {
+    return (
+      <main className="connect-screen">
+        <div className="connect-card">
+          <div className="brand-mark"><Activity size={23} /></div>
+          <span className="eyebrow">SELF-HOSTED MONITORING</span>
+          <h1>Welcome to <span>StackSentry</span></h1>
+          <p>Connect to your StackSentry instance to inspect monitor health, recent checks and active incidents.</p>
+          <label htmlFor="api-key">API key</label>
+          <div className="key-field"><KeyRound size={17} /><input id="api-key" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste your STACKSENTRY_API_KEY" autoComplete="off" /></div>
+          {error && <div className="error-line"><AlertCircle size={15} />{error}</div>}
+          <button className="primary full" disabled={!apiKey.trim() || loading} onClick={() => void refresh()}>
+            {loading ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />} Connect instance
+          </button>
+          <div className="secure-note"><ShieldCheck size={14} /> Key stays in this tab and is not saved to browser storage.</div>
+        </div>
+        <footer>STACKSENTRY <span>·</span> OPEN-SOURCE MONITORING</footer>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a className="brand" href="#"><span className="brand-mark"><Activity size={20} /></span><span>StackSentry<small>MONITORING</small></span></a>
+        <div className="side-label">WORKSPACE</div>
+        <a className="side-link active" href="#overview"><Activity size={17} />Overview</a>
+        <a className="side-link" href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
+        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
+        <div className="sidebar-bottom">
+          <div className="connection"><span className="pulse-dot" /> API connected</div>
+          <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
+          <div className="version">StackSentry v0.5.0</div>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div><div className="breadcrumb">Workspace <span>/</span> Overview</div><h1>Monitoring overview</h1></div>
+          <div className="top-actions">
+            <button className="icon-button" aria-label="Refresh data" onClick={() => void refresh()} disabled={loading}><RefreshCw size={17} className={loading ? "spin" : ""} /></button>
+            <button className="primary" onClick={() => setShowAdd(true)}><Plus size={17} /> Add monitor</button>
+          </div>
+        </header>
+
+        {error && <div className="notice"><AlertCircle size={16} />{error}<button onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></div>}
+
+        <section className="stats-grid" id="overview">
+          <Stat label="Total monitors" value={stats.total} icon={<Globe2 />} detail="Configured endpoints" />
+          <Stat label="Operational" value={stats.online} icon={<ArrowUpRight />} detail="Latest check succeeded" tone="good" />
+          <Stat label="Failing" value={stats.down} icon={<ArrowDownRight />} detail="Latest check failed" tone="bad" />
+          <Stat label="Open incidents" value={stats.incidents} icon={<AlertCircle />} detail="Awaiting recovery" tone={stats.incidents ? "bad" : "neutral"} />
+        </section>
+
+        <section className="panel" id="monitors">
+          <div className="panel-heading"><div><h2>Monitors</h2><p>Live view of your tracked endpoints</p></div><span className="count-pill">{monitors.length} total</span></div>
+          {monitors.length === 0 ? (
+            <div className="empty"><div className="empty-icon"><Globe2 size={22} /></div><h3>No monitors yet</h3><p>Add an endpoint to start collecting availability and response-time data.</p><button className="secondary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add your first monitor</button></div>
+          ) : (
+            <div className="table-wrap"><table><thead><tr><th>MONITOR</th><th>STATUS</th><th>RESPONSE</th><th>LAST CHECK</th><th>INTERVAL</th><th /></tr></thead><tbody>
+              {monitors.map((monitor) => {
+                const result = latest[monitor.id];
+                const state = !result ? "unknown" : result.success ? "up" : "down";
+                return <tr key={monitor.id}>
+                  <td><div className="monitor-name">{monitor.name}</div><a className="monitor-url" href={monitor.url} target="_blank" rel="noreferrer">{monitor.url}<ExternalLink size={11} /></a></td>
+                  <td><span className={`status ${state}`}><i />{state === "unknown" ? "No checks" : state === "up" ? "Operational" : "Failing"}</span></td>
+                  <td className="mono">{result ? `${Math.round(result.response_time_ms)} ms` : "—"}</td>
+                  <td className="muted">{result ? relativeTime(result.checked_at) : "Never"}</td>
+                  <td className="muted">{monitor.interval_seconds}s</td>
+                  <td><div className="row-actions"><button title="Run check" aria-label={`Run check for ${monitor.name}`} disabled={busyId === monitor.id} onClick={() => void runCheck(monitor.id)}>{busyId === monitor.id ? <LoaderCircle className="spin" size={16} /> : <Zap size={16} />}</button><button title="Delete monitor" aria-label={`Delete ${monitor.name}`} onClick={() => void removeMonitor(monitor.id)}><Trash2 size={15} /></button></div></td>
+                </tr>;
+              })}
+            </tbody></table></div>
+          )}
+        </section>
+
+        <section className="panel" id="incidents">
+          <div className="panel-heading"><div><h2>Active incidents</h2><p>Issues that have crossed their failure threshold</p></div><span className={`count-pill ${incidents.length ? "critical" : ""}`}>{incidents.length} open</span></div>
+          {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => <div className="incident" key={incident.id}><div className="incident-symbol"><AlertCircle size={17} /></div><div className="incident-copy"><strong>{incident.name}</strong><p>{incident.reason}</p><small>Opened {relativeTime(incident.opened_at)} · {incident.failure_count} failures</small></div><span className="status down"><i />Open</span></div>)}</div>}
+        </section>
+        <footer className="main-footer"><span>StackSentry <b>v0.5.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
+      </main>
+
+      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track a public HTTP or HTTPS endpoint.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Endpoint URL<input name="url" type="url" required placeholder="https://example.com/health" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
+    </div>
+  );
+}
+
+function Stat({ label, value, icon, detail, tone = "neutral" }: { label: string; value: number; icon: ReactNode; detail: string; tone?: string }) {
+  return <div className="stat-card"><div className="stat-top"><span>{label}</span><span className={`stat-icon ${tone}`}>{icon}</span></div><div className="stat-value">{value}</div><div className="stat-detail">{detail}</div></div>;
+}
+function relativeTime(value: string) {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+export default App;

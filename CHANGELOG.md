@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+- Added a React and TypeScript dashboard for monitor and incident overview.
+- Added API-key connection flow; credentials remain in tab memory.
+- Added monitor creation, immediate checks and deletion from the dashboard.
+- Added responsive layouts for desktop and mobile screens.
+- Added a dashboard build to GitHub Actions.
+
+## 0.4.0
+
+- Added an authenticated FastAPI REST API.
+- Added monitor creation, listing, detail, deletion and manual check endpoints.
+- Added recent check history and open incident endpoints.
+- Added the `stacksentry serve` command.
+
 ## 0.3.0
 
 - Added per-monitor consecutive failure and recovery thresholds.

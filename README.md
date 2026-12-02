@@ -4,7 +4,7 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.4.0` — authenticated REST API alongside the existing CLI and monitoring engine.
+> Current release: `0.5.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
@@ -18,6 +18,7 @@ StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoin
 - Bounded scheduler concurrency
 - CLI commands for monitor management, immediate checks, history and continuous monitoring
 - Authenticated REST API for monitor management, checks, history and open incidents
+- React and TypeScript dashboard for monitor status, active incidents and manual checks
 - Initial SSRF protections, redirect validation and response-body limits
 
 ## Requirements
@@ -95,6 +96,29 @@ Monitor creation accepts JSON fields such as `name`, `url`, `interval_seconds`, 
 
 The API key is supplied by the operator through the environment; StackSentry does not store or return it. Use HTTPS or a trusted reverse proxy when accessing the API over a network. Do not expose this preview directly to the public internet.
 
+## Web dashboard
+
+The dashboard lives in `web/` and is built separately from the Python package. It uses the existing REST API; it does not contain a second monitoring implementation.
+
+Start the API in one terminal:
+
+```bash
+export STACKSENTRY_API_KEY="your-long-random-secret"
+stacksentry serve --host 127.0.0.1 --port 8000
+```
+
+In another terminal, start the dashboard:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The dashboard asks for the API key when connecting. The key is kept in the current page's memory and is cleared when you disconnect or reload; it is not written to local storage. Vite forwards API requests to the local server on port 8000.
+
+For deployment, build the frontend with `npm run build` inside `web/` and serve `web/dist` behind the same trusted HTTPS reverse proxy as the API. Route `/api/` to the StackSentry API and the remaining paths to the dashboard. The shared API key is an operator credential, not a multi-user login system. Keep the dashboard private and do not expose it to untrusted users.
+
 ## Tuning a monitor
 
 ```bash
@@ -156,7 +180,7 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 - [x] Incident lifecycle, uptime calculation and scheduler controls
 - [x] Failure/recovery thresholds, transient retries and diagnostics
 - [x] Authenticated REST API for monitor and incident operations
-- [ ] Web dashboard
+- [x] Web dashboard
 - [ ] Discord, Telegram, email and webhook notifications
 - [ ] DNS, TCP, TLS expiry and heartbeat monitors
 - [ ] Public status pages
