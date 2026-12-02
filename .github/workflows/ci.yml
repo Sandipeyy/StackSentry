@@ -56,3 +56,20 @@ jobs:
 
       - name: Build dashboard
         run: npm run build
+
+
+  container:
+    name: Docker image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Build production image
+        run: docker build --tag stacksentry:ci .

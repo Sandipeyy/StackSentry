@@ -6,9 +6,11 @@ import hmac
 import ipaddress
 import os
 import sqlite3
+from pathlib import Path
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from stacksentry import __version__
@@ -128,6 +130,10 @@ def create_app(
             )
 
     auth = [Depends(require_api_key)]
+
+    @application.get("/health", include_in_schema=False)
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
 
     @application.get("/api/v1/monitors", dependencies=auth)
     def list_monitors() -> list[MonitorView]:
@@ -321,6 +327,14 @@ def create_app(
         limit: int = Query(default=50, ge=1, le=500),
     ) -> list[dict]:
         return store.recent_notification_deliveries(limit)
+
+    dashboard_dir = Path(__file__).resolve().parents[2] / "web" / "dist"
+    if (dashboard_dir / "index.html").is_file():
+        application.mount(
+            "/",
+            StaticFiles(directory=dashboard_dir, html=True),
+            name="dashboard",
+        )
 
     return application
 

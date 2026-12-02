@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Added a multi-stage production Docker image that builds and serves the web dashboard with the API.
+- Added Docker Compose deployment with persistent SQLite storage and environment-based configuration.
+- Added an unauthenticated health endpoint for container health checks.
+- Added non-root container execution and Docker build/configuration validation in CI.
+
+
 ## 0.7.0
 
 - Added DNS resolution monitors with optional expected-IP checks.

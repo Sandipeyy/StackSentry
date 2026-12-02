@@ -4,7 +4,7 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints, DNS records, TCP services, TLS certificates and scheduled-job heartbeats. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.8.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
+> Current release: `0.9.0` — Docker deployment with a bundled dashboard, authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
@@ -31,6 +31,50 @@ StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoin
 
 - Python 3.11 or newer
 - Network access to the public endpoints you intend to monitor
+
+## Docker deployment
+
+Docker Compose is the recommended way to run StackSentry. The production image builds the React dashboard and serves it from the same FastAPI process, so the API and dashboard share one origin.
+
+1. Clone the repository and create the environment file:
+
+   ```bash
+   git clone https://github.com/Sandipeyy/StackSentry.git
+   cd StackSentry
+   cp .env.example .env
+   ```
+
+2. Generate a private API key and put it in `.env`:
+
+   ```bash
+   python -c 'import secrets; print(secrets.token_urlsafe(48))'
+   ```
+
+   Replace the example value of `STACKSENTRY_API_KEY` with the generated value. Do not commit `.env`.
+
+3. Build and start StackSentry:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   Open `http://localhost:8000`. The dashboard and API are served by the same container. The dashboard connection screen uses the API key from your `.env` file.
+
+Useful operations:
+
+```bash
+docker compose logs -f stacksentry
+docker compose ps
+docker compose down
+```
+
+The named `stacksentry-data` volume stores the SQLite database at `/data/stacksentry.db` and survives container recreation and `docker compose down`. Removing the volume is destructive: `docker compose down -v` deletes monitoring history, monitors, incidents, status pages and notification delivery records. Back up the database before upgrades or host maintenance.
+
+The container runs as an unprivileged user. The published port is bound to `127.0.0.1` by default; change `STACKSENTRY_BIND_ADDRESS` only when you intentionally need access from another interface. For remote access, put the service behind a trusted HTTPS reverse proxy and keep the dashboard/API private. The shared API key is an operator credential, not multi-user authentication.
+
+The health endpoint `/health` is unauthenticated and intended for container orchestration checks. It returns only service status and the running version.
+
+Configuration for notifications and scheduler concurrency can be added to the same `.env` file. See [Incident notifications](#incident-notifications) and [Scheduler concurrency](#scheduler-concurrency).
 
 ## Install from source
 
@@ -270,7 +314,8 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 - [x] Discord, email and webhook incident notifications
 - [x] DNS, TCP, TLS expiry and heartbeat monitors
 - [x] Public status pages
-- [ ] Docker deployment and PostgreSQL support
+- [x] Docker deployment with a bundled dashboard and persistent SQLite volume
+- [ ] PostgreSQL support
 - [ ] Per-user authentication, scoped API keys, rate limiting and hardened multi-tenant operation
 
 ## License

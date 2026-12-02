@@ -156,3 +156,13 @@ def test_status_page_validates_slug_and_monitor_ids(tmp_path):
         "title": "Status", "slug": "status-page", "monitor_ids": [999]
     }).status_code == 422
 
+
+
+
+def test_health_endpoint_does_not_require_api_key(tmp_path):
+    client, _ = client_for(tmp_path)
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "0.9.0"}
