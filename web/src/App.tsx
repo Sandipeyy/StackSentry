@@ -39,6 +39,7 @@ type Result = {
   error: string | null;
   failure_type: string | null;
 };
+type StatusPage = { id: number; title: string; slug: string; description: string; monitor_count: number };
 type Incident = {
   id: number;
   monitor_id: number;
@@ -56,6 +57,8 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [statusPages, setStatusPages] = useState<StatusPage[]>([]);
+  const [showStatusPage, setShowStatusPage] = useState(false);
   const [latest, setLatest] = useState<Record<number, Result>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +92,7 @@ function App() {
         request<Incident[]>("/incidents/open"),
       ]);
       setMonitors(monitorRows);
-      setIncidents(incidentRows);
+      setIncidents(incidentRows);\n      setStatusPages(pageRows);
       const checks = await Promise.all(
         monitorRows.map(async (monitor) => {
           try {
@@ -168,6 +171,38 @@ function App() {
     }
   }
 
+
+  async function addStatusPage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const monitorIds = form.getAll("monitor_ids").map(Number);
+    try {
+      await request<StatusPage>("/status-pages", {
+        method: "POST",
+        body: JSON.stringify({
+          title: form.get("title"),
+          slug: form.get("slug"),
+          description: form.get("description") || "",
+          monitor_ids: monitorIds,
+        }),
+      });
+      setShowStatusPage(false);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create status page");
+    }
+  }
+
+  async function removeStatusPage(id: number) {
+    if (!window.confirm("Delete this public status page?")) return;
+    try {
+      await request<void>(`/status-pages/${id}`, { method: "DELETE" });
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete status page");
+    }
+  }
+
   if (!connected) {
     return (
       <main className="connect-screen">
@@ -196,11 +231,11 @@ function App() {
         <div className="side-label">WORKSPACE</div>
         <a className="side-link active" href="#overview"><Activity size={17} />Overview</a>
         <a className="side-link" href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
-        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
+        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>\n        <a className="side-link" href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
           <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
-          <div className="version">StackSentry v0.7.0</div>
+          <div className="version">StackSentry v0.8.0</div>
         </div>
       </aside>
 
@@ -244,14 +279,50 @@ function App() {
           )}
         </section>
 
+        <section className="panel" id="status-pages">
+          <div className="panel-heading">
+            <div><h2>Public status pages</h2><p>Share a read-only view of selected monitor health</p></div>
+            <button className="secondary" onClick={() => setShowStatusPage(true)} disabled={monitors.length === 0}><Plus size={15} /> Create page</button>
+          </div>
+          {statusPages.length === 0 ? (
+            <div className="empty"><h3>No public pages</h3><p>Create a page and choose which monitors visitors can see.</p></div>
+          ) : (
+            <div className="incident-list">{statusPages.map((page) => (
+              <div className="incident" key={page.id}>
+                <div className="incident-symbol"><Globe2 size={16} /></div>
+                <div className="incident-copy"><strong>{page.title}</strong><p>{page.monitor_count} monitors · /status/{page.slug}</p>
+                  <a className="monitor-url" href={`/status/${page.slug}`} target="_blank" rel="noreferrer">Open public status data <ExternalLink size={11} /></a>
+                </div>
+                <div className="row-actions"><button title="Delete status page" aria-label={`Delete ${page.title}`} onClick={() => void removeStatusPage(page.id)}><Trash2 size={15} /></button></div>
+              </div>
+            ))}</div>
+          )}
+        </section>
+
         <section className="panel" id="incidents">
           <div className="panel-heading"><div><h2>Active incidents</h2><p>Issues that have crossed their failure threshold</p></div><span className={`count-pill ${incidents.length ? "critical" : ""}`}>{incidents.length} open</span></div>
           {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => <div className="incident" key={incident.id}><div className="incident-symbol"><AlertCircle size={17} /></div><div className="incident-copy"><strong>{incident.name}</strong><p>{incident.reason}</p><small>Opened {relativeTime(incident.opened_at)} · {incident.failure_count} failures</small></div><span className="status down"><i />Open</span></div>)}</div>}
         </section>
-        <footer className="main-footer"><span>StackSentry <b>v0.7.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
+        <footer className="main-footer"><span>StackSentry <b>v0.8.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
       </main>
 
-      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track an HTTP endpoint, DNS record, TCP port, TLS certificate or scheduled-job heartbeat.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Monitor type<select name="monitor_type" defaultValue="http"><option value="http">HTTP / HTTPS</option><option value="dns">DNS</option><option value="tcp">TCP port</option><option value="tls">TLS certificate</option><option value="heartbeat">Heartbeat</option></select></label><label>URL or hostname<input name="url" placeholder="https://example.com/health or example.com" /></label><label>TCP / TLS port<input name="target_port" type="number" min="1" max="65535" placeholder="443" /></label><label>Expected DNS IP (optional)<input name="expected_ip" placeholder="1.1.1.1" /></label><label>Heartbeat timeout (seconds)<input name="heartbeat_timeout_seconds" type="number" min="10" placeholder="120" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
+
+      {showStatusPage && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStatusPage(false); }}>
+        <form className="modal" onSubmit={(event) => void addStatusPage(event)}>
+          <div className="modal-heading"><div><h2>Create status page</h2><p>Choose the monitors that are safe to show publicly.</p></div>
+            <button type="button" className="icon-button" onClick={() => setShowStatusPage(false)}><X size={17} /></button>
+          </div>
+          <label>Page title<input name="title" required maxLength={100} placeholder="Production status" /></label>
+          <label>URL slug<input name="slug" required minLength={3} maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="production" /></label>
+          <label>Description<input name="description" maxLength={500} placeholder="Live service health" /></label>
+          <label>Visible monitors<select name="monitor_ids" multiple required size={Math.min(monitors.length, 6)}>
+            {monitors.map((monitor) => <option key={monitor.id} value={monitor.id}>{monitor.name}</option>)}
+          </select></label>
+          <div className="modal-note">Only monitor names, types, status, latest check time, response time and active incident summaries are public. Monitor URLs and configuration remain private.</div>
+          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowStatusPage(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create page</button></div>
+        </form>
+      </div>}
+\n      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track an HTTP endpoint, DNS record, TCP port, TLS certificate or scheduled-job heartbeat.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Monitor type<select name="monitor_type" defaultValue="http"><option value="http">HTTP / HTTPS</option><option value="dns">DNS</option><option value="tcp">TCP port</option><option value="tls">TLS certificate</option><option value="heartbeat">Heartbeat</option></select></label><label>URL or hostname<input name="url" placeholder="https://example.com/health or example.com" /></label><label>TCP / TLS port<input name="target_port" type="number" min="1" max="65535" placeholder="443" /></label><label>Expected DNS IP (optional)<input name="expected_ip" placeholder="1.1.1.1" /></label><label>Heartbeat timeout (seconds)<input name="heartbeat_timeout_seconds" type="number" min="10" placeholder="120" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
     </div>
   );
 }
