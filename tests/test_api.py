@@ -139,7 +139,10 @@ def test_public_status_page_is_read_only_and_limits_monitor_data(tmp_path):
     assert data["title"] == "Service status"
     assert [row["name"] for row in data["monitors"]] == ["public-home"]
     assert "url" not in data["monitors"][0]
-    assert client.delete(f"/api/v1/status-pages/{created.json()['id']}", headers=headers).status_code == 204
+    deleted = client.delete(
+        f"/api/v1/status-pages/{created.json()['id']}", headers=headers
+    )
+    assert deleted.status_code == 204
     assert client.get("/status/service-status").status_code == 404
 
 

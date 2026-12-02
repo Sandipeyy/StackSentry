@@ -331,10 +331,15 @@ class Storage:
         return events
 
 
-    def create_status_page(self, *, title: str, slug: str, description: str, monitor_ids: list[int], created_at: str) -> dict[str, Any]:
+    def create_status_page(
+        self, *, title: str, slug: str, description: str,
+        monitor_ids: list[int], created_at: str,
+    ) -> dict[str, Any]:
         with self._connect() as connection:
             cursor = connection.execute(
-                "INSERT INTO status_pages (title, slug, description, is_public, created_at) VALUES (?, ?, ?, 1, ?)",
+                """INSERT INTO status_pages
+                (title, slug, description, is_public, created_at)
+                VALUES (?, ?, ?, 1, ?)""",
                 (title, slug, description, created_at),
             )
             page_id = cursor.lastrowid
@@ -342,7 +347,9 @@ class Storage:
                 "INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)",
                 [(page_id, monitor_id) for monitor_id in monitor_ids],
             )
-            row = connection.execute("SELECT * FROM status_pages WHERE id = ?", (page_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM status_pages WHERE id = ?", (page_id,)
+            ).fetchone()
         return dict(row)
 
     def list_status_pages(self) -> list[dict[str, Any]]:

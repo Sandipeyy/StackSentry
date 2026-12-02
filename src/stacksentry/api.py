@@ -284,7 +284,11 @@ def create_app(
     def list_status_pages() -> list[dict]:
         return store.list_status_pages()
 
-    @application.post("/api/v1/status-pages", status_code=status.HTTP_201_CREATED, dependencies=auth)
+    @application.post(
+        "/api/v1/status-pages",
+        status_code=status.HTTP_201_CREATED,
+        dependencies=auth,
+    )
     def create_status_page(payload: StatusPageCreate) -> dict:
         if len(set(payload.monitor_ids)) != len(payload.monitor_ids):
             raise HTTPException(status_code=422, detail="Monitor IDs must be unique")
@@ -298,9 +302,16 @@ def create_app(
                 created_at=datetime.now(UTC).isoformat(timespec="seconds"),
             )
         except sqlite3.IntegrityError as exc:
-            raise HTTPException(status_code=409, detail="A status page with this slug already exists") from exc
+            raise HTTPException(
+                status_code=409,
+                detail="A status page with this slug already exists",
+            ) from exc
 
-    @application.delete("/api/v1/status-pages/{page_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=auth)
+    @application.delete(
+        "/api/v1/status-pages/{page_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=auth,
+    )
     def delete_status_page(page_id: int) -> None:
         if not store.delete_status_page(page_id):
             raise HTTPException(status_code=404, detail="Status page not found")
