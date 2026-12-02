@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from stacksentry.config import max_concurrent_checks
 from stacksentry.models import CheckResult, Monitor
 from stacksentry.monitor import perform_check
+from stacksentry.notifications import NotificationDispatcher
 from stacksentry.storage import Storage
 
 logger = logging.getLogger(__name__)
@@ -24,9 +25,11 @@ class MonitoringService:
         storage: Storage,
         check_function: CheckFunction = perform_check,
         max_concurrency: int | None = None,
+        notifier: NotificationDispatcher | None = None,
     ) -> None:
         self.storage = storage
         self.check_function = check_function
+        self.notifier = notifier or NotificationDispatcher(storage)
         self.max_concurrency = (
             max_concurrent_checks() if max_concurrency is None else max_concurrency
         )
@@ -39,7 +42,9 @@ class MonitoringService:
             raise ValueError(f"Monitor {monitor_id} does not exist")
 
         result = await self._check_with_retries(monitor)
-        self.storage.record_result(result)
+        events = self.storage.record_result(result)
+        if events:
+            await self.notifier.dispatch(events)
         return result
 
     async def _check_with_retries(self, monitor: Monitor) -> CheckResult:

@@ -4,7 +4,7 @@
 
 StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoints. It records response history, measures uptime, and tracks incidents without turning every short-lived network hiccup into an outage.
 
-> Current release: `0.5.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
+> Current release: `0.6.0` — responsive web dashboard alongside the authenticated REST API, CLI and monitoring engine.
 
 ## What works today
 
@@ -19,6 +19,8 @@ StackSentry is a self-hosted monitoring engine for public HTTP and HTTPS endpoin
 - CLI commands for monitor management, immediate checks, history and continuous monitoring
 - Authenticated REST API for monitor management, checks, history and open incidents
 - React and TypeScript dashboard for monitor status, active incidents and manual checks
+- Incident-opened and incident-resolved notifications via HTTPS webhooks, Discord and SMTP email
+- Persistent notification delivery history with bounded retries
 - Initial SSRF protections, redirect validation and response-body limits
 
 ## Requirements
@@ -84,6 +86,7 @@ Interactive API documentation is available at `/docs` while the server is runnin
 | POST | `/api/v1/monitors/{id}/check` | Run an immediate check |
 | GET | `/api/v1/monitors/{id}/history` | Read recent check results |
 | GET | `/api/v1/incidents/open` | List open incidents |
+| GET | `/api/v1/notifications/deliveries` | List recent notification deliveries |
 
 Example request:
 
@@ -118,6 +121,48 @@ npm run dev
 Open `http://localhost:5173`. The dashboard asks for the API key when connecting. The key is kept in the current page's memory and is cleared when you disconnect or reload; it is not written to local storage. Vite forwards API requests to the local server on port 8000.
 
 For deployment, build the frontend with `npm run build` inside `web/` and serve `web/dist` behind the same trusted HTTPS reverse proxy as the API. Route `/api/` to the StackSentry API and the remaining paths to the dashboard. The shared API key is an operator credential, not a multi-user login system. Keep the dashboard private and do not expose it to untrusted users.
+
+## Incident notifications
+
+Notifications are sent only when an incident opens or resolves; repeated failed checks during an existing incident do not generate duplicate alerts. Configure destinations through environment variables. Destination URLs and SMTP credentials are never written to the database.
+
+### HTTPS webhooks
+
+Set one or more comma-separated HTTPS endpoints:
+
+```bash
+export STACKSENTRY_WEBHOOK_URLS="https://example.net/stack-sentry-hook"
+```
+
+Webhook requests contain an event name, incident ID, monitor details, timestamp, reason and failure count. Redirects are not followed.
+
+### Discord
+
+Create a Discord incoming webhook and configure its URL:
+
+```bash
+export STACKSENTRY_DISCORD_WEBHOOK_URLS="https://discord.com/api/webhooks/ID/TOKEN"
+```
+
+Multiple Discord webhook URLs can be comma-separated.
+
+### SMTP email
+
+Configure an SMTP server and recipients:
+
+```bash
+export STACKSENTRY_SMTP_HOST="smtp.example.net"
+export STACKSENTRY_SMTP_PORT="587"
+export STACKSENTRY_SMTP_USERNAME="alerts@example.net"
+export STACKSENTRY_SMTP_PASSWORD="your-smtp-password"
+export STACKSENTRY_SMTP_STARTTLS="true"
+export STACKSENTRY_EMAIL_FROM="alerts@example.net"
+export STACKSENTRY_EMAIL_TO="you@example.net"
+```
+
+Use `STACKSENTRY_SMTP_SSL=true` for implicit TLS (typically port 465). SMTP authentication is optional when the server permits relay without credentials. Keep all credentials in the process environment or your deployment's secret manager.
+
+Each destination receives up to three attempts. Delivery failures are logged and do not interrupt monitor checks. The final outcome is stored in SQLite and can be inspected through `GET /api/v1/notifications/deliveries`.
 
 ## Tuning a monitor
 
@@ -181,7 +226,7 @@ GitHub Actions runs lint and tests on Python 3.11, 3.12 and 3.13.
 - [x] Failure/recovery thresholds, transient retries and diagnostics
 - [x] Authenticated REST API for monitor and incident operations
 - [x] Web dashboard
-- [ ] Discord, Telegram, email and webhook notifications
+- [x] Discord, email and webhook incident notifications
 - [ ] DNS, TCP, TLS expiry and heartbeat monitors
 - [ ] Public status pages
 - [ ] Docker deployment and PostgreSQL support

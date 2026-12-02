@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- Added incident-opened and incident-resolved notifications for HTTPS webhooks, Discord and SMTP email.
+- Added bounded delivery retries and persistent delivery history.
+- Kept webhook destinations and SMTP credentials in environment configuration rather than SQLite.
+- Added an authenticated API endpoint for recent notification delivery history.
+
+
 ## 0.5.0
 
 - Added a React and TypeScript dashboard for monitor and incident overview.

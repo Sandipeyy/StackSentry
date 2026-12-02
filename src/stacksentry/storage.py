@@ -65,6 +65,19 @@ class Storage:
                 );
                 CREATE INDEX IF NOT EXISTS idx_incidents_open
                     ON incidents(monitor_id, resolved_at);
+                CREATE TABLE IF NOT EXISTS notification_deliveries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    channel TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    monitor_id INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    attempts INTEGER NOT NULL,
+                    error TEXT,
+                    delivered_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_notification_deliveries_created
+                    ON notification_deliveries(created_at DESC);
                 """
             )
             self._ensure_columns(
@@ -197,7 +210,9 @@ class Storage:
             cursor = connection.execute("DELETE FROM monitors WHERE id = ?", (monitor_id,))
         return cursor.rowcount > 0
 
-    def record_result(self, result: CheckResult) -> None:
+    def record_result(self, result: CheckResult) -> list[dict[str, Any]]:
+        """Persist a check and return incident transitions created by this result."""
+        events: list[dict[str, Any]] = []
         with self._connect() as connection:
             connection.execute(
                 """INSERT INTO check_results
@@ -211,11 +226,12 @@ class Storage:
                 ),
             )
             monitor = connection.execute(
-                "SELECT failure_threshold, recovery_threshold FROM monitors WHERE id = ?",
+                "SELECT name, url, failure_threshold, recovery_threshold "
+                "FROM monitors WHERE id = ?",
                 (result.monitor_id,),
             ).fetchone()
             if monitor is None:
-                return
+                return events
 
             incident = connection.execute(
                 "SELECT * FROM incidents WHERE monitor_id = ? AND resolved_at IS NULL "
@@ -225,10 +241,10 @@ class Storage:
 
             if incident is None:
                 if result.success:
-                    return
+                    return events
                 failures = self._consecutive_count(connection, result.monitor_id, False)
                 if failures >= monitor["failure_threshold"]:
-                    connection.execute(
+                    cursor = connection.execute(
                         """INSERT INTO incidents
                         (monitor_id, opened_at, reason, failure_count)
                         VALUES (?, ?, ?, ?)""",
@@ -237,7 +253,17 @@ class Storage:
                             result.error or "Check failed", failures,
                         ),
                     )
-                return
+                    events.append({
+                        "event_type": "incident.opened",
+                        "incident_id": cursor.lastrowid,
+                        "monitor_id": result.monitor_id,
+                        "monitor_name": monitor["name"],
+                        "url": monitor["url"],
+                        "occurred_at": result.checked_at,
+                        "reason": result.error or "Check failed",
+                        "failure_count": failures,
+                    })
+                return events
 
             if result.success:
                 recoveries = incident["recovery_count"] + 1
@@ -250,6 +276,16 @@ class Storage:
                         "UPDATE incidents SET resolved_at = ? WHERE id = ?",
                         (result.checked_at, incident["id"]),
                     )
+                    events.append({
+                        "event_type": "incident.resolved",
+                        "incident_id": incident["id"],
+                        "monitor_id": result.monitor_id,
+                        "monitor_name": monitor["name"],
+                        "url": monitor["url"],
+                        "occurred_at": result.checked_at,
+                        "reason": incident["reason"],
+                        "failure_count": incident["failure_count"],
+                    })
             else:
                 connection.execute(
                     """UPDATE incidents
@@ -257,6 +293,40 @@ class Storage:
                     WHERE id = ?""",
                     (incident["id"],),
                 )
+        return events
+
+    def record_notification_delivery(
+        self,
+        *,
+        channel: str,
+        event_type: str,
+        monitor_id: int,
+        status: str,
+        attempts: int,
+        error: str | None,
+        delivered_at: str | None,
+        created_at: str,
+    ) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """INSERT INTO notification_deliveries
+                (channel, event_type, monitor_id, status, attempts, error,
+                 delivered_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    channel, event_type, monitor_id, status, attempts, error,
+                    delivered_at, created_at,
+                ),
+            )
+
+    def recent_notification_deliveries(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM notification_deliveries "
+                "ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     @staticmethod
     def _consecutive_count(

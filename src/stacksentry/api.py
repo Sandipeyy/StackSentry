@@ -187,6 +187,12 @@ def create_app(
     def open_incidents() -> list[dict]:
         return store.open_incidents()
 
+    @application.get("/api/v1/notifications/deliveries", dependencies=auth)
+    def notification_deliveries(
+        limit: int = Query(default=50, ge=1, le=500),
+    ) -> list[dict]:
+        return store.recent_notification_deliveries(limit)
+
     return application
 
 
