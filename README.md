@@ -58,7 +58,7 @@ Docker Compose is the recommended way to run StackSentry. The production image b
    docker compose up -d --build
    ```
 
-   Open `http://localhost:8000`. The dashboard and API are served by the same container. The dashboard connection screen uses the API key from your `.env` file.
+   Open `http://localhost:8000`. The dashboard and API are served by the same container. Enter the API key you configured in `.env` when the dashboard asks you to connect; the browser does not read the server's environment variables.
 
 Useful operations:
 
@@ -72,7 +72,7 @@ The named `stacksentry-data` volume stores the SQLite database at `/data/stackse
 
 The container runs as an unprivileged user. The published port is bound to `127.0.0.1` by default; change `STACKSENTRY_BIND_ADDRESS` only when you intentionally need access from another interface. For remote access, put the service behind a trusted HTTPS reverse proxy and keep the dashboard/API private. The shared API key is an operator credential, not multi-user authentication.
 
-The health endpoint `/health` is unauthenticated and intended for container orchestration checks. It returns only service status and the running version.
+The container starts both the API and the periodic monitoring scheduler. The scheduler runs inside the API process and is stopped cleanly during application shutdown. The health endpoint `/health` is unauthenticated and intended for container orchestration checks. It returns only service status and the running version.
 
 Configuration for notifications and scheduler concurrency can be added to the same `.env` file. See [Incident notifications](#incident-notifications) and [Scheduler concurrency](#scheduler-concurrency).
 

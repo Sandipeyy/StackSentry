@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi.testclient import TestClient
 
 from stacksentry.api import create_app
@@ -166,3 +168,25 @@ def test_health_endpoint_does_not_require_api_key(tmp_path):
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "version": "0.9.0"}
+
+
+
+async def test_container_lifespan_starts_and_stops_scheduler(tmp_path, monkeypatch):
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def fake_run_forever(self):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setenv("STACKSENTRY_RUN_SCHEDULER", "true")
+    monkeypatch.setattr("stacksentry.api.MonitoringService.run_forever", fake_run_forever)
+    app = create_app(Storage(tmp_path / "scheduler.db"), api_key="test-api-key")
+
+    async with app.router.lifespan_context(app):
+        await asyncio.wait_for(started.wait(), timeout=1)
+
+    assert stopped.is_set()

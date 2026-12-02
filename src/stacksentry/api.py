@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import ipaddress
 import os
 import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
 from datetime import UTC, datetime
 
@@ -14,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from stacksentry import __version__
-from stacksentry.config import database_path
+from stacksentry.config import database_path, max_concurrent_checks
 from stacksentry.models import Monitor
 from stacksentry.security import UnsafeTargetError, validate_target_url
 from stacksentry.service import MonitoringService
@@ -110,10 +112,33 @@ def create_app(
     store = storage or Storage(database_path())
     configured_key = api_key if api_key is not None else os.environ.get("STACKSENTRY_API_KEY")
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        scheduler_task = None
+        if os.environ.get("STACKSENTRY_RUN_SCHEDULER", "").lower() in {"1", "true", "yes"}:
+            try:
+                concurrency = max_concurrent_checks()
+            except ValueError as exc:
+                raise RuntimeError(str(exc)) from exc
+            scheduler = MonitoringService(store, max_concurrency=concurrency)
+            scheduler_task = asyncio.create_task(
+                scheduler.run_forever(), name="stacksentry-scheduler"
+            )
+        try:
+            yield
+        finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                try:
+                    await scheduler_task
+                except asyncio.CancelledError:
+                    pass
+
     application = FastAPI(
         title="StackSentry API",
         description="Manage monitors, check history and incidents.",
         version=__version__,
+        lifespan=lifespan,
     )
 
     def require_api_key(x_api_key: str | None = Header(default=None)) -> None:

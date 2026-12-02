@@ -9,6 +9,7 @@ services:
       - .env
     environment:
       STACKSENTRY_DB: /data/stacksentry.db
+      STACKSENTRY_RUN_SCHEDULER: "true"
     ports:
       - "${STACKSENTRY_BIND_ADDRESS:-127.0.0.1}:${STACKSENTRY_PORT:-8000}:8000"
     volumes:
