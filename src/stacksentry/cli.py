@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stacksentry import __version__
-from stacksentry.config import database_path
+from stacksentry.config import database_path, max_concurrent_checks
 from stacksentry.security import UnsafeTargetError, validate_target_url
 from stacksentry.service import MonitoringService
 from stacksentry.storage import Storage
@@ -94,6 +94,7 @@ def list_monitors() -> None:
     table.add_column("Last check")
     table.add_column("Uptime", justify="right")
     table.add_column("Incident")
+    table.add_column("Enabled")
     for summary in _storage().summaries():
         result = summary.last_result
         state = "UP" if result and result.success else "DOWN" if result else "PENDING"
@@ -105,8 +106,29 @@ def list_monitors() -> None:
             state,
             uptime,
             "OPEN" if summary.open_incident else "—",
+            "YES" if summary.monitor.enabled else "NO",
         )
     console.print(table)
+
+
+def _set_monitor_state(monitor_id: int, enabled: bool) -> None:
+    action = "enabled" if enabled else "paused"
+    if _storage().set_monitor_enabled(monitor_id, enabled):
+        console.print(f"[green]Monitor #{monitor_id} {action}.[/green]")
+    else:
+        raise typer.BadParameter(f"Monitor {monitor_id} does not exist")
+
+
+@app.command()
+def enable(monitor_id: int = typer.Argument(..., min=1)) -> None:
+    """Enable a paused monitor."""
+    _set_monitor_state(monitor_id, True)
+
+
+@app.command()
+def disable(monitor_id: int = typer.Argument(..., min=1)) -> None:
+    """Pause a monitor without deleting its history."""
+    _set_monitor_state(monitor_id, False)
 
 
 @app.command()
@@ -126,9 +148,16 @@ def check(monitor_id: int = typer.Argument(..., min=1)) -> None:
 @app.command()
 def run() -> None:
     """Start continuous monitoring for all enabled monitors."""
-    console.print("[green]StackSentry monitoring started.[/green] Press Ctrl+C to stop.")
     try:
-        asyncio.run(MonitoringService(_storage()).run_forever())
+        concurrency = max_concurrent_checks()
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    console.print(
+        "[green]StackSentry monitoring started.[/green] "
+        f"Concurrency limit: {concurrency}. Press Ctrl+C to stop."
+    )
+    try:
+        asyncio.run(MonitoringService(_storage(), max_concurrency=concurrency).run_forever())
     except KeyboardInterrupt:
         console.print("Monitoring stopped.")
 

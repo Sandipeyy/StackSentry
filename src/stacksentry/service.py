@@ -1,4 +1,4 @@
-"""Application service and lightweight interval scheduler."""
+"""Application service and bounded interval scheduler."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 
+from stacksentry.config import max_concurrent_checks
 from stacksentry.monitor import perform_check
 from stacksentry.models import CheckResult, Monitor
 from stacksentry.storage import Storage
@@ -16,9 +17,19 @@ CheckFunction = Callable[[Monitor], Awaitable[CheckResult]]
 
 
 class MonitoringService:
-    def __init__(self, storage: Storage, check_function: CheckFunction = perform_check) -> None:
+    def __init__(
+        self,
+        storage: Storage,
+        check_function: CheckFunction = perform_check,
+        max_concurrency: int | None = None,
+    ) -> None:
         self.storage = storage
         self.check_function = check_function
+        self.max_concurrency = (
+            max_concurrent_checks() if max_concurrency is None else max_concurrency
+        )
+        if not 1 <= self.max_concurrency <= 100:
+            raise ValueError("max_concurrency must be between 1 and 100")
 
     async def check(self, monitor_id: int) -> CheckResult:
         monitor = self.storage.get_monitor(monitor_id)
@@ -28,12 +39,36 @@ class MonitoringService:
         self.storage.record_result(result)
         return result
 
+    async def _check_many(self, monitors: list[Monitor]) -> list[CheckResult]:
+        semaphore = asyncio.Semaphore(self.max_concurrency)
+
+        async def run_one(monitor: Monitor) -> CheckResult:
+            async with semaphore:
+                return await self.check(monitor.id)
+
+        results = await asyncio.gather(
+            *(run_one(monitor) for monitor in monitors),
+            return_exceptions=True,
+        )
+        successful_results: list[CheckResult] = []
+        for monitor, result in zip(monitors, results, strict=True):
+            if isinstance(result, BaseException):
+                logger.error(
+                    "Monitor %s failed unexpectedly: %s",
+                    monitor.name,
+                    result,
+                    exc_info=(type(result), result, result.__traceback__),
+                )
+                continue
+            successful_results.append(result)
+        return successful_results
+
     async def run_once(self) -> list[CheckResult]:
-        monitors = self.storage.list_monitors(enabled_only=True)
-        return list(await asyncio.gather(*(self.check(monitor.id) for monitor in monitors)))
+        """Check every enabled monitor without exceeding configured concurrency."""
+        return await self._check_many(self.storage.list_monitors(enabled_only=True))
 
     async def run_forever(self, stop_event: asyncio.Event | None = None) -> None:
-        """Run due monitors continuously; each monitor keeps its own interval."""
+        """Run due monitors continuously while bounding concurrent network checks."""
         stop_event = stop_event or asyncio.Event()
         next_due: dict[int, float] = {}
         while not stop_event.is_set():
@@ -43,17 +78,10 @@ class MonitoringService:
             next_due = {key: value for key, value in next_due.items() if key in active_ids}
             due = [monitor for monitor in monitors if now >= next_due.get(monitor.id, 0)]
             if due:
-                tasks = [self.check(monitor.id) for monitor in due]
-                results = await asyncio.gather(*tasks, return_exceptions=True)
-                for monitor, result in zip(due, results, strict=True):
-                    if isinstance(result, Exception):
-                        logger.error(
-                            "Monitor %s failed unexpectedly: %s",
-                            monitor.name,
-                            result,
-                            exc_info=(type(result), result, result.__traceback__),
-                        )
-                    next_due[monitor.id] = time.monotonic() + monitor.interval_seconds
+                await self._check_many(due)
+                completed_at = time.monotonic()
+                for monitor in due:
+                    next_due[monitor.id] = completed_at + monitor.interval_seconds
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=0.5)
             except TimeoutError:

@@ -134,6 +134,15 @@ class Storage:
             rows = connection.execute(query).fetchall()
         return [self._monitor(row) for row in rows]
 
+    def set_monitor_enabled(self, monitor_id: int, enabled: bool) -> bool:
+        """Enable or pause a monitor without deleting its history."""
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE monitors SET enabled = ? WHERE id = ?",
+                (int(enabled), monitor_id),
+            )
+        return cursor.rowcount > 0
+
     def remove_monitor(self, monitor_id: int) -> bool:
         with self._connect() as connection:
             cursor = connection.execute("DELETE FROM monitors WHERE id = ?", (monitor_id,))
