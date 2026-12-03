@@ -70,6 +70,7 @@ function App() {
   const [selectedMonitorId, setSelectedMonitorId] = useState<number | null>(null);
   const [monitorHistory, setMonitorHistory] = useState<Result[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [expandedIncidentId, setExpandedIncidentId] = useState<number | null>(null);
 
   useEffect(() => {
     const sectionIds = ["overview", "monitors", "status-pages", "incidents"];
@@ -406,7 +407,26 @@ function App() {
 
         <section className="panel" id="incidents">
           <div className="panel-heading"><div><h2>Active incidents</h2><p>Issues that have crossed their failure threshold</p></div><span className={`count-pill ${incidents.length ? "critical" : ""}`}>{incidents.length} open</span></div>
-          {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => <div className="incident" key={incident.id}><div className="incident-symbol"><AlertCircle size={17} /></div><div className="incident-copy"><strong>{incident.name}</strong><p>{incident.reason}</p><small>Opened {relativeTime(incident.opened_at)} · {incident.failure_count} failures</small></div><span className="status down"><i />Open</span></div>)}</div>}
+          {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => {
+            const expanded = expandedIncidentId === incident.id;
+            const monitor = monitors.find((item) => item.id === incident.monitor_id);
+            return <article className={`incident incident-card ${expanded ? "expanded" : ""}`} key={incident.id}>
+              <div className="incident-symbol"><AlertCircle size={17} /></div>
+              <div className="incident-copy">
+                <div className="incident-title-row"><strong>{incident.name}</strong><span className="status down"><i />Open</span></div>
+                <p>{incident.reason}</p>
+                <small>Opened <time dateTime={incident.opened_at} title={new Date(incident.opened_at).toLocaleString()}>{relativeTime(incident.opened_at)}</time> · {incident.failure_count} consecutive failures</small>
+                {expanded && <div className="incident-details">
+                  <div><span>Incident ID</span><strong>#{incident.id}</strong></div>
+                  <div><span>Monitor</span><strong>{incident.name}</strong></div>
+                  <div><span>Opened at</span><strong>{new Date(incident.opened_at).toLocaleString()}</strong></div>
+                  <div><span>Target</span><strong>{incident.url}</strong></div>
+                  <button type="button" className="text-button incident-monitor-link" disabled={!monitor} onClick={() => monitor && void openMonitorDetails(monitor)}>View monitor history <ExternalLink size={12} /></button>
+                </div>}
+              </div>
+              <button type="button" className="incident-toggle" aria-expanded={expanded} aria-label={`${expanded ? "Hide" : "Show"} details for incident ${incident.id}`} onClick={() => setExpandedIncidentId(expanded ? null : incident.id)}>{expanded ? "Hide details" : "Details"}</button>
+            </article>;
+          })}</div>}
         </section>
         <footer className="main-footer"><span>StackSentry <b>PRE-RELEASE</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
       </main>
