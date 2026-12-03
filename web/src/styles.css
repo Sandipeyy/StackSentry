@@ -351,3 +351,25 @@ tbody tr:hover { background: #1b222c; }
   .delivery-row > .mono { grid-column: 1; }
   .delivery-row time { grid-column: 2; grid-row: 2; }
 }
+
+
+/* Final accessibility and interaction refinements */
+:focus-visible { outline: 2px solid #a9bdd8; outline-offset: 3px; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+a, button { -webkit-tap-highlight-color: transparent; }
+.skip-link { position: fixed; z-index: 1000; top: 10px; left: 10px; padding: 10px 13px; color: #10151c; background: #dce6f3; border-radius: 6px; font-size: 11px; font-weight: 600; transform: translateY(-160%); transition: transform .16s ease; }
+.skip-link:focus { transform: translateY(0); }
+.side-link:focus-visible, .incident-toggle:focus-visible, .monitor-filters button:focus-visible { outline-offset: 2px; }
+.delivery-channel small { overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@media (max-width: 700px) {
+  .sidebar { overscroll-behavior-x: contain; }
+  .sidebar > .side-link { min-height: 38px; }
+  .top-actions button, .row-actions button, .incident-toggle { min-height: 38px; }
+}
+@media (max-width: 360px) {
+  .brand { padding-right: 7px; }
+  .brand > span:last-child { font-size: 12px; }
+  .sidebar > .side-link { padding-right: 5px; padding-left: 5px; font-size: 8px; }
+  .top-actions .primary { font-size: 9px; }
+  .stat-card { padding: 10px; }
+}
