@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import {
   Activity,
   AlertCircle,
+  Bell,
   ArrowDownRight,
   ArrowUpRight,
   Check,
@@ -40,6 +41,7 @@ type Result = {
   failure_type: string | null;
 };
 type StatusPage = { id: number; title: string; slug: string; description: string; monitor_count: number };
+type NotificationDelivery = { id: number; channel: string; event_type: string; monitor_id: number; status: string; attempts: number; error: string | null; delivered_at: string | null; created_at: string };
 type Incident = {
   id: number;
   monitor_id: number;
@@ -58,6 +60,8 @@ function App() {
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [statusPages, setStatusPages] = useState<StatusPage[]>([]);
+  const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
+  const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [showStatusPage, setShowStatusPage] = useState(false);
   const [latest, setLatest] = useState<Record<number, Result>>({});
   const [loading, setLoading] = useState(false);
@@ -73,7 +77,7 @@ function App() {
   const [expandedIncidentId, setExpandedIncidentId] = useState<number | null>(null);
 
   useEffect(() => {
-    const sectionIds = ["overview", "monitors", "status-pages", "incidents"];
+    const sectionIds = ["overview", "monitors", "status-pages", "incidents", "notifications"];
     const updateActiveSection = () => {
       const marker = window.scrollY + 150;
       let current = "overview";
@@ -111,14 +115,16 @@ function App() {
     setLoading(true);
     setError("");
     try {
-      const [monitorRows, incidentRows, pageRows] = await Promise.all([
+      const [monitorRows, incidentRows, pageRows, deliveryRows] = await Promise.all([
         request<Monitor[]>("/monitors"),
         request<Incident[]>("/incidents/open"),
         request<StatusPage[]>("/status-pages"),
+        request<NotificationDelivery[]>("/notifications/deliveries?limit=50"),
       ]);
       setMonitors(monitorRows);
       setIncidents(incidentRows);
       setStatusPages(pageRows);
+      setDeliveries(deliveryRows);
       const checks = await Promise.all(
         monitorRows.map(async (monitor) => {
           try {
@@ -284,6 +290,7 @@ function App() {
         <a className={`side-link ${activeSection === "overview" ? "active" : ""}`} href="#overview"><Activity size={17} />Overview</a>
         <a className={`side-link ${activeSection === "monitors" ? "active" : ""}`} href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
         <a className={`side-link ${activeSection === "incidents" ? "active" : ""}`} href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
+        <a className={`side-link ${activeSection === "notifications" ? "active" : ""}`} href="#notifications"><Bell size={17} />Notifications <span>{deliveries.length}</span></a>
         <a className={`side-link ${activeSection === "status-pages" ? "active" : ""}`} href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
@@ -428,6 +435,19 @@ function App() {
             </article>;
           })}</div>}
         </section>
+        <section className="panel" id="notifications">
+          <div className="panel-heading"><div><h2>Notification delivery</h2><p>Recent incident alerts sent to configured channels</p></div><button className="icon-button" aria-label="Refresh notification history" disabled={deliveriesLoading || loading} onClick={async () => { setDeliveriesLoading(true); try { setDeliveries(await request<NotificationDelivery[]>("/notifications/deliveries?limit=50")); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load notification history"); } finally { setDeliveriesLoading(false); } }}><RefreshCw size={15} className={deliveriesLoading ? "spin" : ""} /></button></div>
+          {deliveries.length === 0 ? <div className="filter-empty"><strong>No notification deliveries recorded</strong><p>Delivery attempts will appear here when an incident opens or is resolved and a notification channel is configured.</p></div> : <div className="delivery-list">
+            <div className="delivery-header"><span>CHANNEL / EVENT</span><span>STATUS</span><span>ATTEMPTS</span><span>TIME</span></div>
+            {deliveries.map((delivery) => <article className="delivery-row" key={delivery.id}>
+              <div className="delivery-channel"><strong>{delivery.channel.toUpperCase()}</strong><span>{delivery.event_type}</span>{delivery.error && <small title={delivery.error}>{delivery.error}</small>}</div>
+              <span className={`delivery-status ${delivery.status === "delivered" ? "success" : "failed"}`}><i />{delivery.status}</span>
+              <span className="mono">{delivery.attempts} / 3</span>
+              <time title={new Date(delivery.created_at).toLocaleString()}>{relativeTime(delivery.created_at)}</time>
+            </article>)}
+          </div>}
+        </section>
+
         <footer className="main-footer"><span>StackSentry <b>PRE-RELEASE</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
       </main>
 
