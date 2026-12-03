@@ -241,3 +241,59 @@ def test_configuration_validation_reports_invalid_settings(tmp_path, monkeypatch
     assert any("MAX_CONCURRENT_CHECKS" in error for error in errors)
     assert any("HTTPS" in error for error in errors)
     assert any("SMTP notifications require" in error for error in errors)
+
+
+
+def test_notification_delivery_history_requires_auth_and_respects_limit(tmp_path):
+    store = Storage(tmp_path / "deliveries.db")
+    client = TestClient(create_app(store, api_key="test-api-key"))
+    headers = {"X-API-Key": "test-api-key"}
+    store.record_notification_delivery(
+        channel="webhook",
+        event_type="incident.opened",
+        monitor_id=7,
+        status="delivered",
+        attempts=1,
+        error=None,
+        delivered_at="2026-01-01T00:00:01+00:00",
+        created_at="2026-01-01T00:00:00+00:00",
+    )
+    store.record_notification_delivery(
+        channel="discord",
+        event_type="incident.resolved",
+        monitor_id=7,
+        status="failed",
+        attempts=3,
+        error="HTTP 500",
+        delivered_at=None,
+        created_at="2026-01-01T00:01:00+00:00",
+    )
+
+    unauthorized = client.get("/api/v1/notifications/deliveries")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/api/v1/notifications/deliveries?limit=1",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    deliveries = response.json()
+    assert len(deliveries) == 1
+    assert deliveries[0]["channel"] == "discord"
+    assert deliveries[0]["event_type"] == "incident.resolved"
+    assert deliveries[0]["status"] == "failed"
+    assert deliveries[0]["attempts"] == 3
+
+
+def test_notification_delivery_history_rejects_invalid_limits(tmp_path):
+    client, _ = client_for(tmp_path)
+    headers = {"X-API-Key": "test-api-key-that-is-long-enough"}
+
+    assert client.get(
+        "/api/v1/notifications/deliveries?limit=0",
+        headers=headers,
+    ).status_code == 422
+    assert client.get(
+        "/api/v1/notifications/deliveries?limit=501",
+        headers=headers,
+    ).status_code == 422
