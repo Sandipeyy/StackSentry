@@ -233,11 +233,12 @@ function App() {
         <div className="side-label">WORKSPACE</div>
         <a className="side-link active" href="#overview"><Activity size={17} />Overview</a>
         <a className="side-link" href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
-        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>\n        <a className="side-link" href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
+        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
+        <a className="side-link" href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
           <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
-          <div className="version">StackSentry v1.0.0</div>
+          <div className="version">PRE-RELEASE BUILD</div>
         </div>
       </aside>
 
@@ -305,7 +306,7 @@ function App() {
           <div className="panel-heading"><div><h2>Active incidents</h2><p>Issues that have crossed their failure threshold</p></div><span className={`count-pill ${incidents.length ? "critical" : ""}`}>{incidents.length} open</span></div>
           {incidents.length === 0 ? <div className="incident-clear"><span><Check size={17} /></span><div><strong>All clear</strong><p>No active incidents at the moment.</p></div></div> : <div className="incident-list">{incidents.map((incident) => <div className="incident" key={incident.id}><div className="incident-symbol"><AlertCircle size={17} /></div><div className="incident-copy"><strong>{incident.name}</strong><p>{incident.reason}</p><small>Opened {relativeTime(incident.opened_at)} · {incident.failure_count} failures</small></div><span className="status down"><i />Open</span></div>)}</div>}
         </section>
-        <footer className="main-footer"><span>StackSentry <b>v0.8.0</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
+        <footer className="main-footer"><span>StackSentry <b>PRE-RELEASE</b></span><span><CircleHelp size={13} /> Monitoring data from your instance</span></footer>
       </main>
 
 
@@ -324,7 +325,8 @@ function App() {
           <div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowStatusPage(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create page</button></div>
         </form>
       </div>}
-\n      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track an HTTP endpoint, DNS record, TCP port, TLS certificate or scheduled-job heartbeat.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Monitor type<select name="monitor_type" defaultValue="http"><option value="http">HTTP / HTTPS</option><option value="dns">DNS</option><option value="tcp">TCP port</option><option value="tls">TLS certificate</option><option value="heartbeat">Heartbeat</option></select></label><label>URL or hostname<input name="url" placeholder="https://example.com/health or example.com" /></label><label>TCP / TLS port<input name="target_port" type="number" min="1" max="65535" placeholder="443" /></label><label>Expected DNS IP (optional)<input name="expected_ip" placeholder="1.1.1.1" /></label><label>Heartbeat timeout (seconds)<input name="heartbeat_timeout_seconds" type="number" min="10" placeholder="120" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
+
+      {showAdd && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAdd(false); }}><form className="modal" onSubmit={(event) => void addMonitor(event)}><div className="modal-heading"><div><h2>Add monitor</h2><p>Track an HTTP endpoint, DNS record, TCP port, TLS certificate or scheduled-job heartbeat.</p></div><button type="button" className="icon-button" onClick={() => setShowAdd(false)}><X size={17} /></button></div><label>Display name<input name="name" required maxLength={100} placeholder="Production website" /></label><label>Monitor type<select name="monitor_type" defaultValue="http"><option value="http">HTTP / HTTPS</option><option value="dns">DNS</option><option value="tcp">TCP port</option><option value="tls">TLS certificate</option><option value="heartbeat">Heartbeat</option></select></label><label>URL or hostname<input name="url" placeholder="https://example.com/health or example.com" /></label><label>TCP / TLS port<input name="target_port" type="number" min="1" max="65535" placeholder="443" /></label><label>Expected DNS IP (optional)<input name="expected_ip" placeholder="1.1.1.1" /></label><label>Heartbeat timeout (seconds)<input name="heartbeat_timeout_seconds" type="number" min="10" placeholder="120" /></label><label>Check interval<select name="interval" defaultValue="60"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label><div className="modal-note">Uses 3 consecutive failures to open an incident and 2 successful checks to resolve it.</div><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button><button type="submit" className="primary"><Plus size={16} /> Create monitor</button></div></form></div>}
     </div>
   );
 }
