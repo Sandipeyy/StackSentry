@@ -9,7 +9,7 @@ import ssl
 import time
 from datetime import UTC, datetime
 
-import httpx
+import aiohttp
 
 from stacksentry.models import CheckResult, Monitor
 from stacksentry.security import UnsafeTargetError, validate_redirect, validate_target_url
@@ -26,20 +26,63 @@ def _failure_type(exc: Exception) -> str:
     if isinstance(exc, UnsafeTargetError):
         message = str(exc).lower()
         return "dns" if "resolve" in message else "security"
-    if isinstance(exc, httpx.TimeoutException):
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
         return "timeout"
-    if isinstance(exc, httpx.ConnectError):
+    if isinstance(exc, aiohttp.ClientError):
         message = str(exc).lower()
-        return "dns" if "resolve" in message or "dns" in message else "connection"
-    if isinstance(exc, httpx.HTTPError):
-        return "http_client"
+        return "dns" if "resolve" in message or "dns" in message else "http_client"
     if isinstance(exc, OSError):
         return "connection"
     return "check_error"
 
 
+class PublicDNSResolver(aiohttp.abc.AbstractResolver):
+    """Resolve a hostname and return only validated public addresses.
+
+    aiohttp connects to these IP addresses directly while retaining the URL
+    hostname for the HTTP Host header and TLS certificate verification.
+    """
+
+    async def resolve(self, host: str, port: int = 0, family: int = socket.AF_INET) -> list[dict[str, object]]:
+        loop = asyncio.get_running_loop()
+        try:
+            records = await loop.getaddrinfo(
+                host, port, family=family, type=socket.SOCK_STREAM,
+                proto=socket.IPPROTO_TCP,
+            )
+        except OSError as exc:
+            raise UnsafeTargetError(f"Could not resolve hostname: {exc}") from exc
+
+        if not records:
+            raise UnsafeTargetError("Hostname did not resolve to an IP address")
+
+        resolved: list[dict[str, object]] = []
+        for address_family, _, proto, _, sockaddr in records:
+            address = sockaddr[0].split("%", maxsplit=1)[0]
+            try:
+                is_public = ipaddress.ip_address(address).is_global
+            except ValueError as exc:
+                raise UnsafeTargetError("Resolver returned an invalid IP address") from exc
+            if not is_public:
+                raise UnsafeTargetError(
+                    "Hostname resolves to a private or special-use address"
+                )
+            resolved.append({
+                "hostname": host,
+                "host": address,
+                "port": port,
+                "family": address_family,
+                "proto": proto or socket.IPPROTO_TCP,
+                "flags": 0,
+            })
+        return resolved
+
+    async def close(self) -> None:
+        """Release resolver resources; no persistent resources are held."""
+
+
 async def _perform_http_check(monitor: Monitor) -> CheckResult:
-    """Run one HTTP check, recording timing and a concise failure reason."""
+    """Run one HTTP check using connection-time validated DNS results."""
     started = time.perf_counter()
     status_code: int | None = None
     final_url = monitor.url
@@ -48,40 +91,49 @@ async def _perform_http_check(monitor: Monitor) -> CheckResult:
     success = False
 
     try:
-        current_url = validate_target_url(monitor.url)
-        timeout = httpx.Timeout(monitor.timeout_seconds)
-        async with httpx.AsyncClient(
+        current_url = await asyncio.to_thread(validate_target_url, monitor.url)
+        timeout = aiohttp.ClientTimeout(total=monitor.timeout_seconds)
+        connector = aiohttp.TCPConnector(
+            resolver=PublicDNSResolver(),
+            use_dns_cache=False,
+            ssl=ssl.create_default_context(),
+        )
+        async with aiohttp.ClientSession(
             timeout=timeout,
-            follow_redirects=False,
-            headers={"User-Agent": "StackSentry/0.3"},
+            connector=connector,
+            headers={"User-Agent": "StackSentry/0.9"},
+            trust_env=False,
         ) as client:
             for redirect_count in range(MAX_REDIRECTS + 1):
-                validate_target_url(current_url)
-                async with client.stream("GET", current_url) as response:
-                    status_code = response.status_code
+                await asyncio.to_thread(validate_target_url, current_url)
+                async with client.get(current_url, allow_redirects=False) as response:
+                    status_code = response.status
                     if status_code in {301, 302, 303, 307, 308}:
-                        location = response.headers.get("location")
+                        location = response.headers.get("Location")
                         if not location:
                             raise RuntimeError(
                                 "Redirect response did not include a Location header"
                             )
                         if redirect_count == MAX_REDIRECTS:
                             raise RuntimeError("Maximum redirect count exceeded")
-                        current_url = validate_redirect(current_url, location)
+                        current_url = await asyncio.to_thread(
+                            validate_redirect, current_url, location
+                        )
                         continue
 
                     body = bytearray()
-                    async for chunk in response.aiter_bytes():
+                    async for chunk in response.content.iter_chunked(16_384):
                         remaining = MAX_RESPONSE_BYTES - len(body)
                         if remaining <= 0:
                             break
                         body.extend(chunk[:remaining])
                         if len(body) >= MAX_RESPONSE_BYTES:
                             break
+
                     final_url = str(response.url)
                     expected = status_code in monitor.expected_status_codes
                     keyword_found = monitor.keyword is None or monitor.keyword in body.decode(
-                        response.encoding or "utf-8", errors="replace"
+                        response.charset or "utf-8", errors="replace"
                     )
                     success = expected and keyword_found
                     if not expected:
@@ -92,7 +144,13 @@ async def _perform_http_check(monitor: Monitor) -> CheckResult:
                         failure_type = "keyword"
                     break
 
-    except (httpx.HTTPError, UnsafeTargetError, RuntimeError, OSError) as exc:
+    except (
+        aiohttp.ClientError,
+        asyncio.TimeoutError,
+        UnsafeTargetError,
+        RuntimeError,
+        OSError,
+    ) as exc:
         error = f"{type(exc).__name__}: {exc}"
         failure_type = _failure_type(exc)
     except Exception as exc:  # Keep one broken target from stopping the scheduler.
@@ -110,7 +168,6 @@ async def _perform_http_check(monitor: Monitor) -> CheckResult:
         final_url=final_url,
         failure_type=failure_type,
     )
-
 
 
 def _public_addresses(host: str, port: int) -> list[tuple]:
