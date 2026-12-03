@@ -292,7 +292,7 @@ STACKSENTRY_MAX_CONCURRENT_CHECKS=20 stacksentry run
 
 StackSentry is intended for a trusted, self-hosted operator in this release. It rejects non-HTTP(S) schemes, URL credentials, localhost, literal private/special-use IP addresses, and hostnames that resolve to non-public addresses. Redirect targets are validated before they are followed, and response bodies are capped at 1 MB for keyword checks.
 
-**This is not yet a hardened multi-tenant monitoring service.** DNS is validated before the HTTP client makes its connection, but the resolved address is not pinned to the socket. DNS rebinding and deployment-level egress controls need additional hardening before accepting monitor URLs from untrusted users. The API uses one operator-managed shared key, not per-user identities or scoped credentials. Run StackSentry with restricted network permissions and place it behind HTTPS before remote access.
+**This is not yet a hardened multi-tenant monitoring service.** HTTP checks use a connection-time DNS resolver and connect to the exact validated IP while retaining the original hostname for TLS verification. Redirect destinations are validated before they are followed. These protections reduce SSRF and DNS-rebinding risk, but do not replace deployment-level outbound network restrictions or multi-tenant isolation. The API uses one operator-managed shared key, not per-user identities or scoped credentials. Run StackSentry with restricted network permissions and place it behind HTTPS before remote access.
 
 ## Development
 
