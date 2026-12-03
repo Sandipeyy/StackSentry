@@ -43,7 +43,9 @@ class PublicDNSResolver(aiohttp.abc.AbstractResolver):
     hostname for the HTTP Host header and TLS certificate verification.
     """
 
-    async def resolve(self, host: str, port: int = 0, family: int = socket.AF_INET) -> list[dict[str, object]]:
+    async def resolve(
+        self, host: str, port: int = 0, family: int = socket.AF_INET
+    ) -> list[dict[str, object]]:
         loop = asyncio.get_running_loop()
         try:
             records = await loop.getaddrinfo(
@@ -144,13 +146,7 @@ async def _perform_http_check(monitor: Monitor) -> CheckResult:
                         failure_type = "keyword"
                     break
 
-    except (
-        aiohttp.ClientError,
-        asyncio.TimeoutError,
-        UnsafeTargetError,
-        RuntimeError,
-        OSError,
-    ) as exc:
+    except (TimeoutError, aiohttp.ClientError, UnsafeTargetError, RuntimeError, OSError) as exc:
         error = f"{type(exc).__name__}: {exc}"
         failure_type = _failure_type(exc)
     except Exception as exc:  # Keep one broken target from stopping the scheduler.
