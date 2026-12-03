@@ -270,3 +270,36 @@ tbody tr:hover { background: #1b222c; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Performance analytics and narrow-screen refinements */
+.response-chart { padding: 17px 20px 13px; border-bottom: 1px solid var(--line-soft); }
+.response-chart-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.response-chart-heading div { display: flex; flex-direction: column; gap: 4px; }
+.response-chart-heading strong { color: #dce5f0; font-size: 10px; font-weight: 600; }
+.response-chart-heading span { color: #8490a1; font-size: 9px; }
+.response-chart-heading .chart-unit { color: #77869a; font-family: var(--mono); font-size: 9px; letter-spacing: 1px; }
+.response-chart svg { display: block; width: 100%; height: 150px; overflow: visible; }
+.response-chart svg line { stroke: #2a3442; stroke-width: 1; stroke-dasharray: 3 5; }
+.response-chart svg polyline { fill: none; stroke: #a8bdd8; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart-range { display: flex; justify-content: space-between; gap: 12px; color: #8290a3; font-family: var(--mono); font-size: 9px; }
+
+@media (max-width: 700px) {
+  .sidebar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-height: 59px; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .brand { flex: 0 0 auto; padding: 0 12px 0 2px; }
+  .sidebar > .side-link { flex: 0 0 auto; margin: 0 3px 0 0; white-space: nowrap; }
+  .response-chart { padding: 14px 13px 12px; }
+  .response-chart svg { height: 125px; }
+}
+@media (max-width: 420px) {
+  .main { padding-right: 10px; padding-left: 10px; }
+  .topbar { flex-wrap: wrap; }
+  .top-actions { margin-left: auto; }
+  .detail-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .detail-stats span { font-size: 8px; line-height: 1.4; }
+  .detail-stats strong { font-size: 14px; }
+  .history-row { grid-template-columns: 72px 58px minmax(0, 1fr); font-size: 9px; }
+  .history-row time { grid-column: 3; }
+  .history-row .muted { white-space: nowrap; }
+  .main-footer { font-size: 8px; }
+}
