@@ -167,7 +167,7 @@ def test_health_endpoint_does_not_require_api_key(tmp_path):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "1.0.0"}
+    assert response.json() == {"status": "ok", "version": "0.9.0"}
 
 
 

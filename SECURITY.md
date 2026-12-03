@@ -1,6 +1,6 @@
 # Security policy
 
-StackSentry 1.0.x is intended for trusted, self-hosted operators. It is not a hardened multi-tenant service.
+StackSentry 0.9.x is intended for trusted, self-hosted operators. It is not a hardened multi-tenant service.
 
 Please report suspected vulnerabilities privately through GitHub's **Report a vulnerability** feature if it is enabled for this repository. Include affected versions, impact and reproducible steps. Do not include live credentials, private monitoring URLs or personal data in reports.
 
