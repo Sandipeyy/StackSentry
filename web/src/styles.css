@@ -99,6 +99,23 @@ a { color: inherit; text-decoration: none; }
 .panel-heading p { margin: 0; color: #8490a1; font-size: 10px; }
 .count-pill { padding: 5px 9px; color: #aeb9c8; background: #1a212b; border: 1px solid #303a48; border-radius: 20px; font-size: 10px; white-space: nowrap; }
 .count-pill.critical { color: #eaa0a0; background: #38272b; border-color: #604047; }
+
+.monitor-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 18px; border-bottom: 1px solid var(--line-soft); }
+.monitor-search { display: flex; flex: 1; max-width: 340px; }
+.monitor-search input { width: 100%; height: 35px; padding: 0 11px; color: var(--text); background: #10151c; border: 1px solid #303a48; border-radius: 7px; outline: 0; font-size: 10px; transition: border-color .16s ease, background .16s ease; }
+.monitor-search input:focus { background: #121923; border-color: #8196b4; }
+.monitor-search input::placeholder { color: #718095; }
+.monitor-filters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.monitor-filters button, .text-button { padding: 7px 9px; color: #8f9bad; background: transparent; border: 1px solid transparent; border-radius: 6px; font-size: 9px; transition: .16s ease; }
+.monitor-filters button:hover { color: #dce5f0; background: #202936; }
+.monitor-filters button.selected { color: #e3ebf5; background: #253142; border-color: #3a4a60; }
+.filter-empty { padding: 28px 18px; text-align: center; }
+.filter-empty strong { color: #dce4ee; font-size: 11px; }
+.filter-empty p { margin: 6px 0 9px; color: #8793a4; font-size: 10px; }
+.text-button { color: #c2d1e5; }
+.text-button:hover { background: #202936; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 th { padding: 13px 18px; color: #78869a; border-bottom: 1px solid var(--line-soft); font-size: 9px; letter-spacing: 1px; font-weight: 600; }
@@ -207,6 +224,10 @@ tbody tr:hover { background: #1b222c; }
   .panel-heading { min-height: 65px; padding: 14px; }
   .panel-heading h2 { font-size: 12px; }
   .panel-heading p { max-width: 230px; font-size: 9px; line-height: 1.5; }
+  .monitor-tools { align-items: stretch; flex-direction: column; padding: 12px; }
+  .monitor-search { max-width: none; }
+  .monitor-filters { gap: 3px; }
+  .monitor-filters button { padding: 7px 8px; }
   th { padding: 12px 13px; font-size: 8px; }
   td { padding: 13px; }
   .main-footer { flex-wrap: wrap; }
