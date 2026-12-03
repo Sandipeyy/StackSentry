@@ -30,10 +30,11 @@ RUN groupadd --system stacksentry \
     && mkdir -p /data \
     && chown stacksentry:stacksentry /data
 
-ENV STACKSENTRY_DB=/data/stacksentry.db
+ENV STACKSENTRY_DB=/data/stacksentry.db \
+    STACKSENTRY_RUN_SCHEDULER=true
 
 USER stacksentry
 
 EXPOSE 8000
 
-CMD ["stacksentry", "serve", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec stacksentry serve --host 0.0.0.0 --port \"${PORT:-8000}\""]
