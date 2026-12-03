@@ -6,6 +6,6 @@ Please report suspected vulnerabilities privately through GitHub's **Report a vu
 
 Do not expose the operator dashboard or API directly to untrusted networks. Use HTTPS through a trusted reverse proxy, keep the API key private, and restrict the host's outbound network access. The API uses one shared operator key; it does not provide per-user identities, scoped credentials or multi-tenant isolation.
 
-The HTTP target validation layer rejects private and special-use destinations and validates redirects, but DNS resolution is not pinned to the eventual connection. DNS rebinding and deployment-level egress controls require additional hardening before accepting monitor targets from untrusted users.
+HTTP checks now use a connection-time DNS resolver that rejects private and special-use addresses and connects to the exact validated IP while preserving hostname-based TLS verification. Redirect destinations are validated before they are followed. These protections reduce DNS-rebinding risk, but do not replace deployment-level outbound network restrictions or multi-tenant isolation.
 
 Security fixes are developed against the latest supported release. Please update to the latest patch release after a fix is published.
