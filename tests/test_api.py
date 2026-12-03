@@ -299,8 +299,6 @@ def test_notification_delivery_history_rejects_invalid_limits(tmp_path):
     ).status_code == 422
 
 def test_dashboard_is_served_from_configured_directory(tmp_path, monkeypatch):
-    from pathlib import Path
-
     dashboard_dir = tmp_path / "dashboard"
     dashboard_dir.mkdir()
     (dashboard_dir / "index.html").write_text(
