@@ -91,7 +91,7 @@ function App() {
     updateActiveSection();
     window.addEventListener("scroll", updateActiveSection, { passive: true });
     return () => window.removeEventListener("scroll", updateActiveSection);
-  }, []);
+  }, [connected]);
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     const response = await fetch(`${API}${path}`, {
@@ -183,8 +183,12 @@ function App() {
     try {
       const result = await request<Result>(`/monitors/${id}/check`, { method: "POST" });
       setLatest((current) => ({ ...current, [id]: result }));
-      const open = await request<Incident[]>("/incidents/open");
+      const [open, recentDeliveries] = await Promise.all([
+        request<Incident[]>("/incidents/open"),
+        request<NotificationDelivery[]>("/notifications/deliveries?limit=50"),
+      ]);
       setIncidents(open);
+      setDeliveries(recentDeliveries);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Check failed");
     } finally {
@@ -283,8 +287,8 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
+    <div className="app-shell">\n      <a className="skip-link" href="#overview">Skip to main content</a>
+      <aside className="sidebar" aria-label="Main navigation">
         <a className="brand" href="#"><span className="brand-mark"><Activity size={20} /></span><span>StackSentry<small>MONITORING</small></span></a>
         <div className="side-label">WORKSPACE</div>
         <a className={`side-link ${activeSection === "overview" ? "active" : ""}`} href="#overview"><Activity size={17} />Overview</a>
@@ -437,9 +441,9 @@ function App() {
         </section>
         <section className="panel" id="notifications">
           <div className="panel-heading"><div><h2>Notification delivery</h2><p>Recent incident alerts sent to configured channels</p></div><button className="icon-button" aria-label="Refresh notification history" disabled={deliveriesLoading || loading} onClick={async () => { setDeliveriesLoading(true); try { setDeliveries(await request<NotificationDelivery[]>("/notifications/deliveries?limit=50")); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load notification history"); } finally { setDeliveriesLoading(false); } }}><RefreshCw size={15} className={deliveriesLoading ? "spin" : ""} /></button></div>
-          {deliveries.length === 0 ? <div className="filter-empty"><strong>No notification deliveries recorded</strong><p>Delivery attempts will appear here when an incident opens or is resolved and a notification channel is configured.</p></div> : <div className="delivery-list">
+          {deliveries.length === 0 ? <div className="filter-empty"><strong>No notification deliveries recorded</strong><p>Delivery attempts will appear here when an incident opens or is resolved and a notification channel is configured.</p></div> : <div className="delivery-list" role="list" aria-label="Recent notification deliveries">
             <div className="delivery-header"><span>CHANNEL / EVENT</span><span>STATUS</span><span>ATTEMPTS</span><span>TIME</span></div>
-            {deliveries.map((delivery) => <article className="delivery-row" key={delivery.id}>
+            {deliveries.map((delivery) => <article className="delivery-row" key={delivery.id} role="listitem">
               <div className="delivery-channel"><strong>{delivery.channel.toUpperCase()}</strong><span>{delivery.event_type}</span>{delivery.error && <small title={delivery.error}>{delivery.error}</small>}</div>
               <span className={`delivery-status ${delivery.status === "delivered" ? "success" : "failed"}`}><i />{delivery.status}</span>
               <span className="mono">{delivery.attempts} / 3</span>
