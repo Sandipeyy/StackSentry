@@ -3,11 +3,12 @@ services:
     name: stacksentry-test
     runtime: docker
     plan: free
+    region: singapore
     branch: dashboard-redesign
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: off
     envVars:
       - key: STACKSENTRY_API_KEY
         generateValue: true
