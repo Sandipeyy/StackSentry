@@ -76,6 +76,16 @@ The container starts both the API and the periodic monitoring scheduler. The sch
 
 Configuration for notifications and scheduler concurrency can be added to the same `.env` file. See [Incident notifications](#incident-notifications) and [Scheduler concurrency](#scheduler-concurrency).
 
+## Render testing deployment
+
+The repository includes a temporary Render Blueprint in `render.yaml`. It creates a Docker-based web service from the `dashboard-redesign` branch, generates a private API key, enables the monitoring scheduler and checks the public `/health` endpoint. Automatic deploys are disabled so changes are not published unexpectedly.
+
+To use it, open the Render Dashboard, choose **New → Blueprint**, connect this repository, select the `dashboard-redesign` branch and review the service before applying it. Keep the generated `STACKSENTRY_API_KEY` private. The service listens on Render's assigned `PORT` and serves both the dashboard and API from the same origin.
+
+**This free service is for temporary functional testing only, not production data.** Render Free services sleep after inactivity and use an ephemeral filesystem; StackSentry's SQLite database can be lost when the service sleeps, restarts or redeploys. Free services cannot attach persistent disks. Free Render services also block outbound SMTP ports 25, 465 and 587, so Gmail SMTP delivery cannot be tested from this free instance. HTTPS Discord webhooks and generic HTTPS webhooks can be tested. Do not store important monitor history in this temporary environment.
+
+For durable testing or production, choose a hosting/database arrangement with persistent storage before relying on monitoring history. StackSentry currently uses SQLite; PostgreSQL support is not implemented yet.
+
 ## Install from source
 
 ```bash
