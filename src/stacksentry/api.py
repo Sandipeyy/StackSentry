@@ -353,7 +353,12 @@ def create_app(
     ) -> list[dict]:
         return store.recent_notification_deliveries(limit)
 
-    dashboard_dir = Path(__file__).resolve().parents[2] / "web" / "dist"
+    dashboard_dir = Path(
+        os.environ.get(
+            "STACKSENTRY_DASHBOARD_DIR",
+            Path(__file__).resolve().parents[2] / "web" / "dist",
+        )
+    )
     if (dashboard_dir / "index.html").is_file():
         application.mount(
             "/",

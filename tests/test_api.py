@@ -297,3 +297,20 @@ def test_notification_delivery_history_rejects_invalid_limits(tmp_path):
         "/api/v1/notifications/deliveries?limit=501",
         headers=headers,
     ).status_code == 422
+
+def test_dashboard_is_served_from_configured_directory(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    dashboard_dir = tmp_path / "dashboard"
+    dashboard_dir.mkdir()
+    (dashboard_dir / "index.html").write_text(
+        "<!doctype html><html><body>StackSentry dashboard</body></html>",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("STACKSENTRY_DASHBOARD_DIR", str(dashboard_dir))
+
+    app = create_app(Storage(tmp_path / "dashboard.db"), api_key="test-api-key")
+    response = TestClient(app).get("/")
+
+    assert response.status_code == 200
+    assert "StackSentry dashboard" in response.text

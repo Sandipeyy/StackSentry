@@ -31,7 +31,8 @@ RUN groupadd --system stacksentry \
     && chown stacksentry:stacksentry /data
 
 ENV STACKSENTRY_DB=/data/stacksentry.db \
-    STACKSENTRY_RUN_SCHEDULER=true
+    STACKSENTRY_RUN_SCHEDULER=true \
+    STACKSENTRY_DASHBOARD_DIR=/app/web/dist
 
 USER stacksentry
 
