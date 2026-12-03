@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   Activity,
@@ -64,6 +64,24 @@ function App() {
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [activeSection, setActiveSection] = useState("overview");
+
+  useEffect(() => {
+    const sectionIds = ["overview", "monitors", "status-pages", "incidents"];
+    const updateActiveSection = () => {
+      const marker = window.scrollY + 150;
+      let current = "overview";
+      for (const id of sectionIds) {
+        const section = document.getElementById(id);
+        if (section && section.offsetTop <= marker) current = id;
+      }
+      setActiveSection(current);
+    };
+
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    return () => window.removeEventListener("scroll", updateActiveSection);
+  }, []);
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     const response = await fetch(`${API}${path}`, {
@@ -231,10 +249,10 @@ function App() {
       <aside className="sidebar">
         <a className="brand" href="#"><span className="brand-mark"><Activity size={20} /></span><span>StackSentry<small>MONITORING</small></span></a>
         <div className="side-label">WORKSPACE</div>
-        <a className="side-link active" href="#overview"><Activity size={17} />Overview</a>
-        <a className="side-link" href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
-        <a className="side-link" href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
-        <a className="side-link" href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
+        <a className={`side-link ${activeSection === "overview" ? "active" : ""}`} href="#overview"><Activity size={17} />Overview</a>
+        <a className={`side-link ${activeSection === "monitors" ? "active" : ""}`} href="#monitors"><Globe2 size={17} />Monitors <span>{monitors.length}</span></a>
+        <a className={`side-link ${activeSection === "incidents" ? "active" : ""}`} href="#incidents"><AlertCircle size={17} />Incidents <span>{incidents.length}</span></a>
+        <a className={`side-link ${activeSection === "status-pages" ? "active" : ""}`} href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
           <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
