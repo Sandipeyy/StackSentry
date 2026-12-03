@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: stacksentry-test
+    runtime: docker
+    plan: free
+    branch: dashboard-redesign
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: STACKSENTRY_API_KEY
+        generateValue: true
+      - key: STACKSENTRY_RUN_SCHEDULER
+        value: "true"
+      - key: STACKSENTRY_DB
+        value: /data/stacksentry.db
