@@ -67,6 +67,9 @@ function App() {
   const [activeSection, setActiveSection] = useState("overview");
   const [monitorQuery, setMonitorQuery] = useState("");
   const [monitorFilter, setMonitorFilter] = useState<"all" | "up" | "down" | "unknown">("all");
+  const [selectedMonitorId, setSelectedMonitorId] = useState<number | null>(null);
+  const [monitorHistory, setMonitorHistory] = useState<Result[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => {
     const sectionIds = ["overview", "monitors", "status-pages", "incidents"];
@@ -151,6 +154,21 @@ function App() {
     const down = monitors.filter((monitor) => latest[monitor.id] && !latest[monitor.id].success).length;
     return { total: monitors.length, online, down, incidents: incidents.length };
   }, [incidents.length, latest, monitors]);
+
+  async function openMonitorDetails(monitor: Monitor) {
+    setSelectedMonitorId(monitor.id);
+    setHistoryLoading(true);
+    setError("");
+    try {
+      const rows = await request<Result[]>(`/monitors/${monitor.id}/history?limit=20`);
+      setMonitorHistory(rows);
+    } catch (cause) {
+      setMonitorHistory([]);
+      setError(cause instanceof Error ? cause.message : "Could not load monitor history");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   async function runCheck(id: number) {
     setBusyId(id);
@@ -308,7 +326,7 @@ function App() {
                 const result = latest[monitor.id];
                 const state = !result ? "unknown" : result.success ? "up" : "down";
                 return <tr key={monitor.id}>
-                  <td><div className="monitor-name">{monitor.name} <small>{monitor.monitor_type.toUpperCase()}</small></div><a className="monitor-url" href={monitor.monitor_type === "http" ? monitor.url : undefined} target="_blank" rel="noreferrer">{monitor.url}<ExternalLink size={11} /></a></td>
+                  <td><button type="button" className="monitor-name monitor-name-button" onClick={() => void openMonitorDetails(monitor)}>{monitor.name} <small>{monitor.monitor_type.toUpperCase()}</small></button><a className="monitor-url" href={monitor.monitor_type === "http" ? monitor.url : undefined} target="_blank" rel="noreferrer">{monitor.url}<ExternalLink size={11} /></a></td>
                   <td><span className={`status ${state}`}><i />{state === "unknown" ? "No checks" : state === "up" ? "Operational" : "Failing"}</span></td>
                   <td className="mono">{result ? `${Math.round(result.response_time_ms)} ms` : "—"}</td>
                   <td className="muted">{result ? relativeTime(result.checked_at) : "Never"}</td>
@@ -320,6 +338,31 @@ function App() {
             </>
           )}
         </section>
+
+        {selectedMonitorId !== null && (() => {
+          const selected = monitors.find((item) => item.id === selectedMonitorId);
+          if (!selected) return null;
+          const successful = monitorHistory.filter((item) => item.success).length;
+          const average = monitorHistory.length ? Math.round(monitorHistory.reduce((sum, item) => sum + item.response_time_ms, 0) / monitorHistory.length) : 0;
+          return <section className="panel detail-panel" id="monitor-details">
+            <div className="panel-heading"><div><h2>{selected.name}</h2><p>Recent check history · last {monitorHistory.length} recorded checks</p></div><button className="icon-button" aria-label="Close monitor details" onClick={() => setSelectedMonitorId(null)}><X size={16} /></button></div>
+            {historyLoading ? <div className="detail-loading"><LoaderCircle className="spin" size={18} /> Loading check history…</div> : <>
+              <div className="detail-stats">
+                <div><span>Successful checks</span><strong>{monitorHistory.length ? Math.round(successful / monitorHistory.length * 100) : 0}%</strong></div>
+                <div><span>Average response</span><strong>{monitorHistory.length ? `${average} ms` : "—"}</strong></div>
+                <div><span>Recorded checks</span><strong>{monitorHistory.length}</strong></div>
+              </div>
+              {monitorHistory.length === 0 ? <div className="filter-empty"><strong>No check history yet</strong><p>Run a check to start building this monitor's history.</p></div> : <div className="history-list">
+                {monitorHistory.map((item, index) => <div className="history-row" key={`${item.checked_at}-${index}`}>
+                  <span className={`history-state ${item.success ? "up" : "down"}`}><i />{item.success ? "Success" : "Failed"}</span>
+                  <span className="mono">{Math.round(item.response_time_ms)} ms</span>
+                  <span className="muted">{item.status_code ? `HTTP ${item.status_code}` : item.failure_type || item.error || "—"}</span>
+                  <time>{relativeTime(item.checked_at)}</time>
+                </div>)}
+              </div>}
+            </>}
+          </section>;
+        })()}
 
         <section className="panel" id="status-pages">
           <div className="panel-heading">
