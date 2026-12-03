@@ -352,6 +352,26 @@ function App() {
                 <div><span>Average response</span><strong>{monitorHistory.length ? `${average} ms` : "—"}</strong></div>
                 <div><span>Recorded checks</span><strong>{monitorHistory.length}</strong></div>
               </div>
+              {monitorHistory.length > 1 && (() => {
+                const ordered = [...monitorHistory].reverse();
+                const values = ordered.map((item) => Math.max(0, item.response_time_ms));
+                const ceiling = Math.max(...values, 1);
+                const points = values.map((value, index) => {
+                  const x = 12 + (index / Math.max(values.length - 1, 1)) * 576;
+                  const y = 132 - (value / ceiling) * 112;
+                  return `${x},${y}`;
+                }).join(" ");
+                return <div className="response-chart">
+                  <div className="response-chart-heading"><div><strong>Response-time trend</strong><span>Recorded checks · oldest to newest</span></div><span className="chart-unit">MS</span></div>
+                  <svg viewBox="0 0 600 150" role="img" aria-label={`Response-time trend across ${values.length} checks`} preserveAspectRatio="none">
+                    <line x1="12" y1="20" x2="588" y2="20" />
+                    <line x1="12" y1="76" x2="588" y2="76" />
+                    <line x1="12" y1="132" x2="588" y2="132" />
+                    <polyline points={points} />
+                  </svg>
+                  <div className="chart-range"><span>{Math.round(Math.min(...values))} ms minimum</span><span>{Math.round(Math.max(...values))} ms maximum</span></div>
+                </div>;
+              })()}
               {monitorHistory.length === 0 ? <div className="filter-empty"><strong>No check history yet</strong><p>Run a check to start building this monitor's history.</p></div> : <div className="history-list">
                 {monitorHistory.map((item, index) => <div className="history-row" key={`${item.checked_at}-${index}`}>
                   <span className={`history-state ${item.success ? "up" : "down"}`}><i />{item.success ? "Success" : "Failed"}</span>
