@@ -65,6 +65,8 @@ function App() {
   const [showAdd, setShowAdd] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [activeSection, setActiveSection] = useState("overview");
+  const [monitorQuery, setMonitorQuery] = useState("");
+  const [monitorFilter, setMonitorFilter] = useState<"all" | "up" | "down" | "unknown">("all");
 
   useEffect(() => {
     const sectionIds = ["overview", "monitors", "status-pages", "incidents"];
@@ -132,6 +134,17 @@ function App() {
       setLoading(false);
     }
   }, [apiKey, request]);
+
+  const visibleMonitors = useMemo(() => {
+    const query = monitorQuery.trim().toLowerCase();
+    return monitors.filter((monitor) => {
+      const result = latest[monitor.id];
+      const state = !result ? "unknown" : result.success ? "up" : "down";
+      const matchesFilter = monitorFilter === "all" || state === monitorFilter;
+      const matchesQuery = !query || `${monitor.name} ${monitor.url} ${monitor.monitor_type}`.toLowerCase().includes(query);
+      return matchesFilter && matchesQuery;
+    });
+  }, [latest, monitorFilter, monitorQuery, monitors]);
 
   const stats = useMemo(() => {
     const online = monitors.filter((monitor) => latest[monitor.id]?.success).length;
@@ -279,12 +292,19 @@ function App() {
         </section>
 
         <section className="panel" id="monitors">
-          <div className="panel-heading"><div><h2>Monitors</h2><p>Live view of your tracked endpoints</p></div><span className="count-pill">{monitors.length} total</span></div>
+          <div className="panel-heading"><div><h2>Monitors</h2><p>Live view of your tracked endpoints</p></div><span className="count-pill">{visibleMonitors.length} of {monitors.length} shown</span></div>
           {monitors.length === 0 ? (
             <div className="empty"><div className="empty-icon"><Globe2 size={22} /></div><h3>No monitors yet</h3><p>Add an endpoint to start collecting availability and response-time data.</p><button className="secondary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add your first monitor</button></div>
           ) : (
-            <div className="table-wrap"><table><thead><tr><th>MONITOR</th><th>STATUS</th><th>RESPONSE</th><th>LAST CHECK</th><th>INTERVAL</th><th /></tr></thead><tbody>
-              {monitors.map((monitor) => {
+            <>
+            <div className="monitor-tools">
+              <label className="monitor-search"><span className="sr-only">Search monitors</span><input value={monitorQuery} onChange={(event) => setMonitorQuery(event.target.value)} placeholder="Search by name, URL or type…" /></label>
+              <div className="monitor-filters" role="group" aria-label="Filter monitors by status">
+                {(["all", "up", "down", "unknown"] as const).map((filter) => <button key={filter} type="button" className={monitorFilter === filter ? "selected" : ""} aria-pressed={monitorFilter === filter} onClick={() => setMonitorFilter(filter)}>{filter === "all" ? "All" : filter === "up" ? "Operational" : filter === "down" ? "Failing" : "No checks"}</button>)}
+              </div>
+            </div>
+            {visibleMonitors.length === 0 ? <div className="filter-empty"><strong>No matching monitors</strong><p>Try another search term or status filter.</p><button className="text-button" onClick={() => { setMonitorQuery(""); setMonitorFilter("all"); }}>Clear filters</button></div> : <div className="table-wrap"><table><thead><tr><th>MONITOR</th><th>STATUS</th><th>RESPONSE</th><th>LAST CHECK</th><th>INTERVAL</th><th /></tr></thead><tbody>
+              {visibleMonitors.map((monitor) => {
                 const result = latest[monitor.id];
                 const state = !result ? "unknown" : result.success ? "up" : "down";
                 return <tr key={monitor.id}>
@@ -296,7 +316,8 @@ function App() {
                   <td><div className="row-actions"><button title="Run check" aria-label={`Run check for ${monitor.name}`} disabled={busyId === monitor.id} onClick={() => void runCheck(monitor.id)}>{busyId === monitor.id ? <LoaderCircle className="spin" size={16} /> : <Zap size={16} />}</button><button title="Delete monitor" aria-label={`Delete ${monitor.name}`} onClick={() => void removeMonitor(monitor.id)}><Trash2 size={15} /></button></div></td>
                 </tr>;
               })}
-            </tbody></table></div>
+            </tbody></table></div>}
+            </>
           )}
         </section>
 
