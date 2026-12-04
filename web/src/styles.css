@@ -373,3 +373,9 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .top-actions .primary { font-size: 9px; }
   .stat-card { padding: 10px; }
 }
+
+.remember-option { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; color: var(--text); cursor: pointer; }
+.remember-option input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
+.remember-option span { display: grid; gap: 3px; }
+.remember-option strong { font-size: 13px; font-weight: 600; }
+.remember-option small { color: var(--muted); font-size: 11px; line-height: 1.5; }

@@ -55,7 +55,8 @@ type Incident = {
 const API = "/api/v1";
 
 function App() {
-  const [apiKey, setApiKey] = useState("");
+  const [rememberDevice, setRememberDevice] = useState(() => window.localStorage.getItem("stacksentry-remember-device") === "true");
+  const [apiKey, setApiKey] = useState(() => window.localStorage.getItem("stacksentry-remember-device") === "true" ? window.localStorage.getItem("stacksentry-api-key") ?? "" : "");
   const [connected, setConnected] = useState(false);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -137,13 +138,24 @@ function App() {
       );
       setLatest(Object.fromEntries(checks.filter((entry): entry is readonly [number, Result] => Boolean(entry[1]))));
       setConnected(true);
+      if (rememberDevice) {
+        window.localStorage.setItem("stacksentry-remember-device", "true");
+        window.localStorage.setItem("stacksentry-api-key", apiKey);
+      } else {
+        window.localStorage.removeItem("stacksentry-api-key");
+        window.localStorage.setItem("stacksentry-remember-device", "false");
+      }
     } catch (cause) {
       setConnected(false);
       setError(cause instanceof Error ? cause.message : "Unable to connect to StackSentry");
     } finally {
       setLoading(false);
     }
-  }, [apiKey, request]);
+  }, [apiKey, rememberDevice, request]);
+
+  useEffect(() => {
+    if (rememberDevice && apiKey && !connected) void refresh();
+  }, []);
 
   const visibleMonitors = useMemo(() => {
     const query = monitorQuery.trim().toLowerCase();
@@ -276,10 +288,11 @@ function App() {
           <label htmlFor="api-key">API key</label>
           <div className="key-field"><KeyRound size={17} /><input id="api-key" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste your STACKSENTRY_API_KEY" autoComplete="off" /></div>
           {error && <div className="error-line"><AlertCircle size={15} />{error}</div>}
+          <label className="remember-option"><input type="checkbox" checked={rememberDevice} onChange={(event) => setRememberDevice(event.target.checked)} /> <span><strong>Remember this device</strong><small>Keep this API key on this browser and reconnect automatically.</small></span></label>
           <button className="primary full" disabled={!apiKey.trim() || loading} onClick={() => void refresh()}>
             {loading ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />} Connect instance
           </button>
-          <div className="secure-note"><ShieldCheck size={14} /> Key stays in this tab and is not saved to browser storage.</div>
+          <div className="secure-note"><ShieldCheck size={14} /> {rememberDevice ? "The key is saved only on this browser when connection succeeds." : "The key stays in this tab and is not saved to browser storage."}</div>
         </div>
         <footer>STACKSENTRY <span>·</span> OPEN-SOURCE MONITORING</footer>
       </main>
@@ -298,7 +311,7 @@ function App() {
         <a className={`side-link ${activeSection === "status-pages" ? "active" : ""}`} href="#status-pages"><Globe2 size={17} />Status pages <span>{statusPages.length}</span></a>
         <div className="sidebar-bottom">
           <div className="connection"><span className="pulse-dot" /> API connected</div>
-          <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); }}><KeyRound size={15} /> Disconnect</button>
+          <button className="side-action" onClick={() => { setConnected(false); setApiKey(""); window.localStorage.removeItem("stacksentry-api-key"); window.localStorage.setItem("stacksentry-remember-device", "false"); setRememberDevice(false); }}><KeyRound size={15} /> Disconnect</button>
           <div className="version">PRE-RELEASE BUILD</div>
         </div>
       </aside>

@@ -7,6 +7,7 @@ import logging
 import os
 import smtplib
 import ssl
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -130,9 +131,39 @@ class NotificationDispatcher:
             raise ValueError("Notification webhook URLs must use HTTPS")
         payload = self._payload(event)
         if target.kind == "discord":
-            payload = {"content": self._message(event)}
+            payload = self._discord_payload(event)
         response = await client.post(target.destination, json=payload)
         response.raise_for_status()
+
+    @staticmethod
+    def _discord_payload(event: dict[str, Any]) -> dict[str, Any]:
+        opened = event["event_type"] == "incident.opened"
+        monitor_url = event["url"]
+        host = urlsplit(monitor_url).hostname or "Monitored service"
+        thumbnail = f"https://www.google.com/s2/favicons?domain={host}&sz=128"
+        return {
+            "content": "🚨 StackSentry incident alert" if opened else "✅ StackSentry recovery alert",
+            "embeds": [{
+                "title": f'{"Incident opened" if opened else "Incident resolved"} · {event["monitor_name"]}',
+                "url": monitor_url if monitor_url.startswith("https://") else None,
+                "description": (
+                    "A monitored service has crossed its failure threshold."
+                    if opened else "The monitored service has recovered."
+                ),
+                "color": 0xD94848 if opened else 0x269B70,
+                "fields": [
+                    {"name": "Monitor", "value": str(event["monitor_name"]), "inline": True},
+                    {"name": "Incident", "value": f'#{event["incident_id"]}', "inline": True},
+                    {"name": "Failure count", "value": str(event["failure_count"]), "inline": True},
+                    {"name": "Target", "value": monitor_url[:1024], "inline": False},
+                    {"name": "Details", "value": str(event["reason"])[:1024], "inline": False},
+                ],
+                "thumbnail": {"url": thumbnail},
+                "footer": {"text": "StackSentry · Service monitoring"},
+                "timestamp": event["occurred_at"],
+            }],
+            "allowed_mentions": {"parse": []},
+        }
 
     @staticmethod
     def _payload(event: dict[str, Any]) -> dict[str, Any]:

@@ -193,9 +193,12 @@ async def test_discord_delivery_uses_message_content_payload(tmp_path, monkeypat
     assert requests[0].url.host == "discord.com"
     payload = requests[0].read().decode()
     assert '"content"' in payload
+    assert '"embeds"' in payload
     assert "Incident opened" in payload
     assert "homepage" in payload
     assert "HTTP 503" in payload
+    assert "google.com/s2/favicons" in payload
+    assert '"allowed_mentions"' in payload
     delivery = store.recent_notification_deliveries()[0]
     assert delivery["channel"] == "discord"
     assert delivery["status"] == "delivered"
