@@ -7,11 +7,11 @@ import logging
 import os
 import smtplib
 import ssl
-from urllib.parse import urlsplit
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -142,9 +142,16 @@ class NotificationDispatcher:
         host = urlsplit(monitor_url).hostname or "Monitored service"
         thumbnail = f"https://www.google.com/s2/favicons?domain={host}&sz=128"
         return {
-            "content": "🚨 StackSentry incident alert" if opened else "✅ StackSentry recovery alert",
+            "content": (
+                "🚨 StackSentry incident alert"
+                if opened
+                else "✅ StackSentry recovery alert"
+            ),
             "embeds": [{
-                "title": f'{"Incident opened" if opened else "Incident resolved"} · {event["monitor_name"]}',
+                "title": (
+                    f'{"Incident opened" if opened else "Incident resolved"} · '
+                    f'{event["monitor_name"]}'
+                ),
                 "url": monitor_url if monitor_url.startswith("https://") else None,
                 "description": (
                     "A monitored service has crossed its failure threshold."
